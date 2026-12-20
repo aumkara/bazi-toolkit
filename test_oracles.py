@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,6 +41,17 @@ class MingpanTests(unittest.TestCase):
                       self.BOARD.splitlines()[0], self.BOARD.replace("巽4", "兌7"), self.BOARD.replace("巽4", "缺4")):
             with self.subTest(board=board), self.assertRaises(ValueError):
                 mingpan.checked_qimen(board)
+
+    @unittest.skipUnless(find_spec("mcp"), "нужен Python SDK MCP 2.x")
+    def test_mcp_result(self):
+        from mcp.types import CallToolResult
+
+        content = [{"type": "text", "text": line} for line in self.BOARD.splitlines()]
+        ok = CallToolResult.model_validate({"content": content, "isError": False})
+        self.assertEqual(mingpan.mcp_text("qimen_basic", ok), self.BOARD)
+        error = CallToolResult.model_validate({"content": content, "isError": True})
+        with self.assertRaisesRegex(RuntimeError, "qimen_basic"):
+            mingpan.mcp_text("qimen_basic", error)
 
     def test_runtime_failure_is_not_an_optional_skip(self):
         # Подменяем только запуск сценария, не требуя установленного MCP.

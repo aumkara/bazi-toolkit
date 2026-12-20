@@ -107,6 +107,13 @@ def checked_qimen(md):
     return ju, rows
 
 
+def mcp_text(name, result):
+    # В JSON поле называется isError, в Python SDK 2.x — is_error.
+    if result.is_error:
+        raise RuntimeError(f"{MINGPAN}: ошибка вызова {name}")
+    return "\n".join(c.text for c in result.content if hasattr(c, "text"))
+
+
 async def main_async(n, seed):
     from mcp.client.session import ClientSession
     from mcp.client.stdio import stdio_client, StdioServerParameters
@@ -120,9 +127,7 @@ async def main_async(n, seed):
             await asyncio.wait_for(s.initialize(), timeout=90)
             async def call(name, args):
                 res = await asyncio.wait_for(s.call_tool(name, args), timeout=15)
-                if res.isError:
-                    raise RuntimeError(f"{MINGPAN}: ошибка вызова {name}")
-                return "\n".join(c.text for c in res.content if hasattr(c, "text"))
+                return mcp_text(name, res)
             # 1. 梅花 по числам (2 и 3 числа)
             for _ in range(n):
                 a, b = rnd.randint(1, 999), rnd.randint(1, 999)
