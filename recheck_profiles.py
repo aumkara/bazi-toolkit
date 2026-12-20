@@ -38,7 +38,7 @@ ENGINES = ["bazi.py", "jyotish.py", "hd.py", "gene_keys.py", "tibetan.py", "time
 # натальные поля для сравнения (пути через точку; списки сравниваются целиком)
 NATAL = {
     "_bazi.json": ["pillars", "day_master", "strength", "element_balance", "yongshen", "jishen",
-                   "yongshen_borderline", "kong_wang", "shensha", "interactions", "luck_pillars", "tiaohou"],
+                   "yongshen_borderline", "kong_wang", "shensha", "interactions", "luck_pillars", "tiaohou", "ten_gods"],
     "_jyotish.json": ["lagna", "moon_nakshatra", "grahas", "yogas", "house_lords"],
     "_hd.json": ["type", "authority", "profile", "defined_centers", "defined_channels", "incarnation_cross",
                  "activations", "definition"],
@@ -211,8 +211,7 @@ def recheck(folder, verbose=False):
     # Исходники ретро сравниваются ПОСЛЕ фильтра метаданных: даже добавленная конвенция
     # должна помечать сохранённые вопросы устаревшими, а не исчезать как +conventions.*.
     if retro is not None:
-        for k in ("ten_gods", "conventions"):
-            diff_paths(bz.get(k), new.get(k), f"{k}.", d)
+        diff_paths(bz.get("conventions"), new.get("conventions"), "conventions.", d)
     if d:
         changes["_bazi.json"] = d
     # jyotish
@@ -389,6 +388,9 @@ def _test():
     fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])
     del saved["_retro_signals.json"]
     chk(check() == ("OK", {}), "старый персист без ретро — прежнее поведение")
+    fresh["_bazi.json"]["ten_gods"][0]["weight"] += 1
+    chk(check()[0] == "CHANGED", "поправка веса 十神 видна и без ретро")
+    fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])
     fresh["_bazi.json"]["input"]["tz_note"] = "Уточнённое пояснение для однозначной минуты"
     chk(check() == ("OK", {}), "уточнение текста оговорки без изменения пояса — OK")
     fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])

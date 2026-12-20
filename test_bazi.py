@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import bazi
+import bazi_report
 import mcp_server
 import recheck_profiles
 from timezones import historical_utc_offset
@@ -122,6 +123,19 @@ class BaziTests(unittest.TestCase):
                 self.assertEqual(c["input"]["utc_offset"], off)
                 location = mcp_server.historical_utc_offset("Нью-Йорк", "2024-11-03", "01:30", off)
                 self.assertEqual(location["utc_offset"], off)
+
+    def test_duplicate_stems(self):
+        # Повтор в часе меняет оценку, на этом примере раньше было −2 (слабый).
+        old = bazi.build_chart_data(2005, 10, 16, 22, 0, "М", 8)
+        self.assertEqual((old["strength"]["score"], old["strength"]["label"]), (8, "СРЕДНИЙ"))
+        for day, weight, score in ((15, 1.5, 28), (16, 1, 36)):
+            with self.subTest(day=day):
+                args = (f"1990-05-{day}", "14:30", "М", "--city", "Москва")
+                c = chart(*args)
+                self.assertEqual({g["name"]: g["weight"] for g in c["ten_gods"]}.get("比肩"), weight)
+                self.assertEqual(c["strength"]["score"], score)
+                self.assertIn(f"比肩 (Друг): {weight:.1f}", run("bazi.py", *args).stdout)
+                self.assertNotIn("Друг (比肩)", bazi_report._ten_gods(c).partition("Нет в карте:")[2])
 
 
 if __name__ == "__main__":

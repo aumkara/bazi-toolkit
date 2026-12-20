@@ -82,7 +82,7 @@ run "версия и зависимости — pyproject.toml = CHANGELOG.md = 
 run "размер скиллов — SKILL.md ≤ 40 КБ (обрезка skill tool)"        check_skill_sizes
 run "пути в скиллах — корень только через BAZI_DIR или ~/.bazi"     check_skill_paths
 run "verify_all — чистый тест движков (golden + кросс-тождества)"   "$PY" verify_all.py
-run "Ба Цзы — полночь, солнечные термины и перевод часов" "$PY" test_bazi.py
+run "Ба Цзы — полночь, солнечные термины, перевод часов и повтор стволов" "$PY" test_bazi.py
 run "timezones --test — исторические оффсеты (якоря Wikipedia/IANA)" "$PY" timezones.py --test
 run "time_window --test — устойчивость показателей к минуте рождения" "$PY" time_window.py --test
 run "retro_signals --test — кандидаты вопросов о прошлом с основаниями из JSON" "$PY" retro_signals.py --test

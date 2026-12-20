@@ -399,6 +399,27 @@ def element_balance(pillars, hidden=True):
                 if h >= 0: balance[STEM_ELEMENT[h]] += weights[j]
     return balance
 
+def _is_other_stem(pos, si):
+    """В порядке час, день, месяц, год пропускаем только позицию Хозяина Дня."""
+    return pos != 1 and si is not None
+
+
+def _god_weights(dm, pillars):
+    """Вес видимого ствола 1, скрытого 0.5. Скрытые учитываются и в столпе дня."""
+    counts = {}
+    # Порядок обхода сохраняет прежний порядок вывода при равных весах.
+    for pos, (si, bi) in enumerate(pillars):
+        if _is_other_stem(pos, si):
+            tg = ten_god(dm, si)
+            counts[tg] = counts.get(tg, 0) + 1
+        if bi is not None:
+            for h in HIDDEN_STEMS[bi]:
+                if h >= 0:
+                    tg = ten_god(dm, h)
+                    counts[tg] = counts.get(tg, 0) + 0.5
+    return counts
+
+
 def dm_strength(dm_idx, month_bi, pillars):
     """Оценка силы Хозяина Дня. Возвращает (score, label)."""
     dm_el = STEM_ELEMENT[dm_idx]
@@ -419,8 +440,8 @@ def dm_strength(dm_idx, month_bi, pillars):
                 if h >= 0 and STEM_ELEMENT[h] == dm_el:
                     score += 8; break
     # Фактор 3: Стволы (~20%)
-    for si, bi in pillars:
-        if si is not None and si != dm_idx:
+    for pos, (si, _) in enumerate(pillars):
+        if _is_other_stem(pos, si):
             el = STEM_ELEMENT[si]
             if el == dm_el: score += 10
             elif PRODUCES[el] == dm_el: score += 7
@@ -647,16 +668,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         for i in range(5)
     }
 
-    god_count = {}
-    for si, bi in pillars:
-        if si is not None and si != dm:
-            tg = ten_god(dm, si)
-            god_count[tg] = god_count.get(tg, 0) + 1
-        if bi is not None:
-            for h in HIDDEN_STEMS[bi]:
-                if h >= 0:
-                    tg = ten_god(dm, h)
-                    god_count[tg] = god_count.get(tg, 0) + 0.5
+    god_count = _god_weights(dm, pillars)
 
     strength = None
     yongshen = []
@@ -928,16 +940,7 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
         print(f"    {ELEMENTS_RU[i]:>7} {bar:<20} {pct:5.1f}%{rel}")
 
     # ── 10 Божеств — сводка ──
-    god_count = {}
-    for si,bi in pillars:
-        if si is not None and si != dm:
-            tg = ten_god(dm, si)
-            god_count[tg] = god_count.get(tg, 0) + 1
-        if bi is not None:
-            for h in HIDDEN_STEMS[bi]:
-                if h >= 0:
-                    tg = ten_god(dm, h)
-                    god_count[tg] = god_count.get(tg, 0) + 0.5
+    god_count = _god_weights(dm, pillars)
     print(f"\n  Десять Божеств (присутствие):")
     for tg_idx in sorted(god_count, key=god_count.get, reverse=True):
         print(f"    {TEN_GODS[tg_idx]} ({TEN_GODS_RU[tg_idx]}): {god_count[tg_idx]:.1f}")
@@ -1105,7 +1108,8 @@ def run_tests():
     if ok10: passed += 1
 
     # Край 用神 (issue #12): метка силы против стихийного баланса — помечаем borderline, ведём по силе
-    d_w = build_chart_data(2005, 10, 16, 22, 0, "мужской", 8)
+    # На прежнем примере 2005-10-16 22:00 повтор 癸 в часе добавляет 10, сила уже средняя.
+    d_w = build_chart_data(1990, 8, 27, 23, 0, "мужской", 8)
     ok11 = (d_w["strength"]["label"] == "СЛАБЫЙ" and d_w["strength"]["support_share"] > 0.5
             and d_w["yongshen_borderline"] is True and d_w["yongshen"][0]["element"] == ELEMENTS_RU[STEM_ELEMENT[d_w["day_master"]["index"]]])
     print(f"  {'✓' if ok11 else '✗'} 用神-край: СЛАБЫЙ при поддержке {d_w['strength']['support_share']:.0%} → borderline={d_w['yongshen_borderline']}, "
