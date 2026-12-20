@@ -155,14 +155,15 @@ def _natal_only(paths):
     return out
 
 
-def window_command(saved):
+def window_command(saved, utc_offset=None):
     """Воспроизвести именно сохранённую сетку, включая размер и даты через полночь."""
     inp = saved.get("input") if isinstance(saved, dict) else None
     required = ("date", "time", "latitude", "longitude", "utc_offset", "span_minutes")
     if not isinstance(inp, dict) or any(k not in inp for k in required):
         raise RuntimeError("_time_window.json: не хватает input для пересчёта окна")
+    offset = inp["utc_offset"] if utc_offset is None else utc_offset
     return ["time_window.py", str(inp["date"]), str(inp["time"]), str(inp["latitude"]),
-            str(inp["longitude"]), str(inp["utc_offset"]), "--span", str(inp["span_minutes"]), "--json"]
+            str(inp["longitude"]), str(offset), "--span", str(inp["span_minutes"]), "--json"]
 
 
 def retro_command(folder, saved):
@@ -186,10 +187,24 @@ def recheck(folder, verbose=False):
     # bazi — как-of из сохранённого года (резолв Личуня внутри года устойчив вне граничных дней)
     cy = ((bz or {}).get("current_year") or {}).get("year")
     as_of = ((bz or {}).get("current_year") or {}).get("year_boundary", {}).get("as_of") or (f"{cy}-07-01" if cy else None)
-    cmd = ["bazi.py", date, wall, gender] + (["--city", city] if city else [f"UTC{off_s}"]) + \
-          (["--as-of", as_of] if as_of else []) + ["--json"]
+    # Сохранённый пояс с городом нужен только для выбора при повторе часа.
+    cmd = ["bazi.py", date, wall, gender] + (["--city", city] if city else []) + \
+          ([f"UTC{off_s}"] if off_s else []) + (["--as-of", as_of] if as_of else []) + ["--json"]
     new = run_json(cmd)
     d = []
+    corrected_offset = None
+    if city:
+        current = new["input"]["utc_offset"]
+        if current != off:
+            diff_paths(off, current, "input.utc_offset", d)
+            corrected_offset = current
+            off_s = f"{current:+g}"
+        # Старый движок выбирал полдень даже при повторе часа. Совпадение числа
+        # с одним из вариантов не подтверждает выбор. Сама смена текста не важна.
+        choices = new["input"].get("utc_offset_options")
+        if choices and choices != bz["input"].get("utc_offset_options"):
+            options = " или ".join(f"UTC{v:+g}" for v in choices)
+            return "CHANGED", {"_bazi.json": [f"~input.utc_offset: {wall} повторяется, нужно уточнение: {options}"]}
     for k in NATAL["_bazi.json"]:
         diff_paths(bz.get(k), new.get(k), f"{k}.", d)
     d = _natal_only(d)
@@ -246,7 +261,7 @@ def recheck(folder, verbose=False):
     # этого файла не считаем изменившимися только из-за расширения формата персиста.
     window = load(folder, "_time_window.json")
     if window is not None:
-        new = run_json(window_command(window))
+        new = run_json(window_command(window, corrected_offset))
         d = diff_paths(window, new)
         if d:
             changes["_time_window.json"] = d
@@ -374,6 +389,25 @@ def _test():
     fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])
     del saved["_retro_signals.json"]
     chk(check() == ("OK", {}), "старый персист без ретро — прежнее поведение")
+    fresh["_bazi.json"]["input"]["tz_note"] = "Уточнённое пояснение для однозначной минуты"
+    chk(check() == ("OK", {}), "уточнение текста оговорки без изменения пояса — OK")
+    fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])
+    fresh["_bazi.json"]["input"]["utc_offset"] = 3
+    calls.clear()
+    status, changes = check()
+    chk(status == "CHANGED" and "_bazi.json" in changes
+        and {c[0] for c in calls if "+3" in c} == {"jyotish.py", "gene_keys.py", "hd.py"}
+        and next(c for c in calls if c[0] == "time_window.py")[5] == "3",
+        "уточнённый пояс города передаётся всем движкам и окну")
+    saved["_bazi.json"]["input"].update(date="1990-09-30", wall_time="02:30", utc_offset=3,
+                                       tz_note="оффсет взят на 12:00")
+    fresh["_bazi.json"] = copy.deepcopy(saved["_bazi.json"])
+    fresh["_bazi.json"]["input"].update(tz_note="02:30 повторяется, выбран UTC+3", utc_offset_options=[4, 3])
+    status, changes = check()
+    chk(status == "CHANGED" and "уточнение" in changes["_bazi.json"][0],
+        "старое полуденное смещение при повторе часа требует подтверждения")
+    saved["_bazi.json"] = copy.deepcopy(fresh["_bazi.json"])
+    chk(check() == ("OK", {}), "подтверждённое смещение при повторе часа воспроизводится")
     with tempfile.TemporaryDirectory(prefix="recheck-null-test-") as folder:
         for name in ("_time_window.json", "_retro_signals.json"):
             chk(load(folder, name) is None, f"отсутствующий {name} допустим для легаси")

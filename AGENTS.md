@@ -109,7 +109,7 @@ PY
 .venv/bin/python matrix.py 1990-05-15 --json            # только дата
 .venv/bin/python tibetan.py 1990-05-15 --json
 # историческое UTC-смещение и координаты города:
-.venv/bin/python -c "from timezones import historical_utc_offset; from geo import resolve; print(historical_utc_offset('Москва',1990,5,15), resolve('Москва'))"
+.venv/bin/python -c "from timezones import historical_utc_offset; from geo import resolve; print(historical_utc_offset('Москва',1990,5,15,14,30), resolve('Москва'))"
 ```
 
 **Честные ограничения (зашиты в код, не замазывать):** узлы HD — канон = true (`DEFAULT_NODE="node_true"`, сверено с офиц. Maia Mechanics/Jovian 2026-06-30; mean показывают лишь сторонние сервисы); полная Матрица не считается; тибетская — средняя-высокая уверенность (все 5 сил выверены; натальная Паркха и прочие «тёмные» годы придержаны); современные системы (HD 1987, Gene Keys 2009, Матрица 2006) не выдавать за древние. Числа выверены, интерпретация — нет.

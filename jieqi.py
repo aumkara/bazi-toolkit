@@ -207,7 +207,8 @@ def hour_pillar(day_stem_idx, hour, minute=0):
 
 def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
     """Полный расчёт карты Ба Цзы."""
-    bazi_month, bazi_branch, bazi_year = get_bazi_month(year, month, day, hour or 12, minute, tz_offset)
+    term_hour = 12 if hour is None else hour
+    bazi_month, bazi_branch, bazi_year = get_bazi_month(year, month, day, term_hour, minute, tz_offset)
 
     yr = year_pillar(bazi_year)
     mo = month_pillar(yr[2], bazi_month) if bazi_month else (None, None, None, None)
@@ -249,7 +250,7 @@ def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
     # Столпы Удачи
     if gender and bazi_month and mo[2] is not None:
         luck_pillars = calc_luck_pillars(
-            year, month, day, hour or 12, minute, tz_offset,
+            year, month, day, term_hour, minute, tz_offset,
             gender, yr[2], mo[2], mo[3], bazi_month
         )
         if luck_pillars:
@@ -364,7 +365,7 @@ def main():
         elif len(args) > 2 and args[-1].startswith("UTC"):
             tz_off = int(args[-1].replace("UTC", "").replace("+", ""))
 
-        bm, bb, by = get_bazi_month(y, m, d, hour or 12, minute, tz_off)
+        bm, bb, by = get_bazi_month(y, m, d, 12 if hour is None else hour, minute, tz_off)
         print(f"\nДата: {y}-{m:02d}-{d:02d}", end="")
         if hour is not None:
             print(f" {hour:02d}:{minute:02d}", end="")

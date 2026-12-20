@@ -332,9 +332,9 @@ def _test():
 
     wall = datetime(1990, 5, 15, 14, 30)
     solar = true_solar_datetime(1990, 5, 15, 14, 30, 37.62, 4 * 15)
-    b = bazi.build_chart_data(*solar[:5], gender="мужской", tz_off=4, as_of=wall.date())
-    b["input"].update(date=wall.date().isoformat(), wall_time="14:30", city="Москва",
-                      solar_date=wall.date().isoformat(), solar_day_shift=0)
+    b = bazi.build_chart_data(*solar[:5], gender="мужской", tz_off=4, as_of=wall.date(),
+                              wall=wall.timetuple()[:5])
+    b["input"]["city"] = "Москва"
     utc = wall.replace(tzinfo=timezone(timedelta(hours=4))).astimezone(timezone.utc)
     j = jyotish.build_chart(utc, 55.75, 37.62, as_of=utc,
                             meta={"birth_local": "1990-05-15 14:30 UTC+4"})

@@ -29,7 +29,8 @@ PY="$BAZI/.venv/bin/python"
 
 ```bash
 # если задан город — сначала получи UTC-смещение и не ошибись с историческим поясом:
-"$PY" -c "import sys; sys.path.insert(0,'$BAZI'); from timezones import historical_utc_offset; print(historical_utc_offset('Москва',1990,5,15))"
+"$PY" "$BAZI/timezones.py" Москва 1990-05-15 14:30
+# Повтор часа → уточни смещение и добавь UTC±N. Пропущенная минута → уточни время.
 # затем расчёт (смещение числом, напр. +3):
 "$PY" "$BAZI/hd.py" 1990-05-15 14:30 +4 --json
 "$PY" "$BAZI/hd.py" --test   # валидация

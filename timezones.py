@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Tim
 """City timezone and true-solar-time helpers for Chinese metaphysics charts."""
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 # (current UTC offset, longitude, central meridian)
@@ -171,9 +171,36 @@ CUSTOM_CITY_PERIODS = {
 }
 
 
-def _iana_offset(city, birth_date):
-    """(оффсет в часах, note) по базе IANA tzdb (zoneinfo) — летнее время и все переходы учтены.
-    Оффсет берётся на 12:00 местного дня; если в этот день переводили часы — предупреждение в note.
+class AmbiguousLocalTime(ValueError):
+    """Одна запись на часах обозначает два момента, нужно выбрать смещение."""
+    def __init__(self, wall, zone, offsets):
+        self.offsets = offsets
+        options = " или ".join(f"UTC{off:+g}" for off in self.offsets)
+        super().__init__(f"{wall:%H:%M} повторяется в {zone.key}; укажи вместе с городом {options}")
+
+
+def _local_offset(wall, zone, utc_offset):
+    """Проверяем обе версии местной минуты обратным преобразованием через UTC."""
+    offsets = set()
+    for fold in (0, 1):
+        candidate = wall.replace(tzinfo=zone, fold=fold)
+        back = candidate.astimezone(timezone.utc).astimezone(zone)
+        if back.replace(tzinfo=None) == wall:
+            offsets.add(candidate.utcoffset().total_seconds())
+    if not offsets:
+        raise ValueError(f"{wall:%H:%M} не существует в {zone.key} из-за перевода часов; уточни время")
+    if len(offsets) == 1:
+        return offsets.pop(), None
+    # Большее смещение соответствует первому появлению минуты.
+    choices = {round(s / 3600, 4): s for s in sorted(offsets, reverse=True)}
+    if utc_offset not in choices:
+        raise AmbiguousLocalTime(wall, zone, list(choices))
+    return choices[utc_offset], list(choices)
+
+
+def _iana_offset(city, birth_date, wall, utc_offset):
+    """(оффсет в часах, note, варианты при повторе) по базе IANA tzdb (zoneinfo).
+    При неизвестном времени используем полдень с предупреждением в день перевода.
     Оффсет дробный (Сеул до 1961 +8.5, Сингапур до 1982 +7.5, эпоха LMT) — возвращается float."""
     zone = CITY_IANA[city]
     extra = ""
@@ -183,14 +210,15 @@ def _iana_offset(city, birth_date):
     z = ZoneInfo(zone)
     y, m, d = birth_date.year, birth_date.month, birth_date.day
 
-    def off_at(hh, mm=30):
-        return datetime(y, m, d, hh, mm, tzinfo=z).utcoffset().total_seconds() / 3600
-
-    off = off_at(12, 0)
+    when = wall if wall is not None else datetime(y, m, d, 12)
+    secs, choices = _local_offset(when, z, utc_offset)
+    off = secs / 3600
     warn = ""
-    if off_at(0) != off_at(23):
-        warn = "; ⚠ в этот день переводили часы (оффсет взят на 12:00) — для ночного рождения уточни"
-    secs = datetime(y, m, d, 12, 0, tzinfo=z).utcoffset().total_seconds()
+    if choices:
+        warn = f"; ⚠ в этот день переводили часы: {when:%H:%M} повторяется, выбран UTC{off:+g}"
+    elif datetime(y, m, d, tzinfo=z).utcoffset() != datetime(y, m, d, 23, 59, tzinfo=z, fold=1).utcoffset():
+        warn = (f"; ⚠ в этот день переводили часы (оффсет взят на {when:%H:%M})"
+                + (" — для ночного рождения уточни" if wall is None else ""))
     if secs % 60 != 0:
         # Оффсет с секундами = средне-солнечная эпоха (LMT/MMT/КМТ…) — tzdb даёт время РЕФЕРЕНСА
         # зоны (для Europe/Moscow — Москвы), а город жил по СВОЕМУ местному среднему времени.
@@ -203,14 +231,14 @@ def _iana_offset(city, birth_date):
                      f"({CITIES[city][1]}° → UTC{_fmt_hm(lmt)}), а не LMT-референса зоны "
                      f"(UTC{_fmt_hm(secs / 3600)}, разница {diff_min} мин); минуты в записях времени "
                      f"той эпохи условны")
-            return lmt, f"IANA {zone}: UTC{_fmt_hm(lmt)} (LMT города){warn}{extra}"
+            return lmt, f"IANA {zone}: UTC{_fmt_hm(lmt)} (LMT города){warn}{extra}", choices
         # средне-солнечная база + сдвиги (напр. 1916—1919): честно оставляем зону, но предупреждаем
         diff_min = round(abs(lmt - base_secs / 3600) * 60)
         warn += (f"; ⚠ до-поясная эпоха с декретными сдвигами: оффсет — от референса зоны, "
                  f"фактическое время города могло отличаться на разницу долгот (~{diff_min} мин) — "
                  f"уточни вручную")
     off = int(off) if off == int(off) else round(off, 4)
-    return off, f"IANA {zone}: UTC{off:+g} (летнее время учтено){warn}{extra}"
+    return off, f"IANA {zone}: UTC{off:+g} (летнее время учтено){warn}{extra}", choices
 
 
 def _extra_warnings(city, birth_date):
@@ -226,18 +254,26 @@ def _extra_warnings(city, birth_date):
     return w
 
 
-def historical_utc_offset(city, year, month, day):
-    """Return (UTC offset, explanatory note) for a city and date.
+def historical_utc_offset(city, year, month, day, hour=None, minute=0, *, utc_offset=None):
+    """Смещение UTC и пояснение для города и местного времени (без часа — на полдень).
+    utc_offset позволяет выбрать одно из двух смещений при повторе часа.
     Основной источник — IANA tzdb (вся история, летнее время учтено). Поверх — городская правда
     CUSTOM_CITY_PERIODS: окна, когда область жила на МСК+1, а зона IANA (Москва) этого не знает;
     до 21.06.1930 для этих городов — поясное по CITY_BASE_TZ, до 01.07.1919 — LMT города.
     Исторические имена городов (Ленинград, Горький…) резолвятся CITY_ALIASES — резолв уходит в note."""
+    off, note, _ = resolve_utc_offset(city, year, month, day, hour, minute, utc_offset=utc_offset)
+    return off, note
+
+
+def resolve_utc_offset(city, year, month, day, hour=None, minute=0, *, utc_offset=None):
+    """Как historical_utc_offset, плюс варианты смещения при повторе часа или None."""
     city, alias_note = resolve_city(city)
-    off, note = _offset_resolved(city, year, month, day)
-    return off, (f"{alias_note}; {note}" if alias_note else note)
+    wall = datetime(year, month, day, hour, minute) if hour is not None else None
+    off, note, choices = _offset_resolved(city, year, month, day, wall, utc_offset)
+    return off, (f"{alias_note}; {note}" if alias_note else note), choices
 
 
-def _offset_resolved(city, year, month, day):
+def _offset_resolved(city, year, month, day, wall, utc_offset):
     birth_date = date(year, month, day)
     periods = CUSTOM_CITY_PERIODS.get(city)
 
@@ -251,22 +287,26 @@ def _offset_resolved(city, year, month, day):
                     f"времени той эпохи условны")
             if year >= 1917:
                 note += "; ⚠ 1917—1919: декретная чехарда (стрелки крутили на 1—2 ч) не моделируется — уточни вручную"
-            return lmt, note + _extra_warnings(city, birth_date)
+            return lmt, note + _extra_warnings(city, birth_date), None
         if birth_date < DECREE_START:
             base = CITY_BASE_TZ[city]
             note = f"поясное UTC+{base}"
             note += "; ⚠ 01.07.1919—21.06.1930: декретная чехарда не моделируется — уточни вручную"
-            return base, note + _extra_warnings(city, birth_date)
+            return base, note + _extra_warnings(city, birth_date), None
+        # По обе стороны окна тоже +4. В Москве 30.09.1981 повторился час
+        # 23:xx, а 01.04.1982 пропал 00:xx; в этих городах часы не переводили.
+        if _W8182 in periods and birth_date in (_W8182[0] - timedelta(days=1), _W8182[1]):
+            return _W8182[2], "UTC+4 — город сохранил летнее время с осени 1981 до весны 1982", None
         for start, end, off in periods:
             if start <= birth_date < end:
                 return off, (f"UTC+{off} — городская правда (область жила на МСК+1), зона IANA этого не знает"
-                             + _extra_warnings(city, birth_date))
+                             + _extra_warnings(city, birth_date)), None
 
     if city not in CITY_IANA:
-        return CITIES[city][0], "⚠ город без зоны IANA: константный оффсет, летнее время НЕ учтено"
+        return CITIES[city][0], "⚠ город без зоны IANA: константный оффсет, летнее время НЕ учтено", None
 
-    off, note = _iana_offset(city, birth_date)
-    return off, note + _extra_warnings(city, birth_date)
+    off, note, choices = _iana_offset(city, birth_date, wall, utc_offset)
+    return off, note + _extra_warnings(city, birth_date), choices
 
 
 def equation_of_time(year, month, day):
@@ -448,10 +488,15 @@ if __name__ == "__main__":
     import sys
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
-    if len(sys.argv) >= 3:
-        # timezones.py ГОРОД ГГГГ-ММ-ДД — оффсет и note для города и даты
-        y, m, d = map(int, sys.argv[2].split("-"))
-        off, note = historical_utc_offset(sys.argv[1], y, m, d)
+    if len(sys.argv) in (3, 4, 5):
+        try:
+            y, m, d = map(int, sys.argv[2].split("-"))
+            hh, mm = map(int, sys.argv[3].split(":")) if len(sys.argv) >= 4 else (None, 0)
+            choice = float(sys.argv[4].upper().removeprefix("UTC")) if len(sys.argv) == 5 else None
+            off, note = historical_utc_offset(sys.argv[1], y, m, d, hh, mm, utc_offset=choice)
+        except (ValueError, KeyError) as exc:
+            print(f"ОШИБКА: {exc}", file=sys.stderr)
+            sys.exit(2)
         print(f"UTC{off:+g}  {note}")
     else:
-        print("Использование: timezones.py --test | timezones.py ГОРОД ГГГГ-ММ-ДД")
+        print("Использование: timezones.py --test | timezones.py ГОРОД ГГГГ-ММ-ДД [ЧЧ:ММ [UTC±N]]")

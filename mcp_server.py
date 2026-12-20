@@ -56,11 +56,10 @@ def _run(script: str, args: list[str]) -> dict[str, Any]:
 
 
 def _tz_args(city: str | None, utc_offset: float | None) -> list[str]:
-    if city:
-        return ["--city", city]
-    if utc_offset is None:
-        return []
-    return [f"UTC{utc_offset:+g}"]
+    args = ["--city", city] if city else []
+    if utc_offset is not None:
+        args.append(f"UTC{utc_offset:+g}")
+    return args
 
 
 # ── инструменты (чистые функции — их же дёргает --selftest) ───────────────────────────────────────
@@ -70,7 +69,7 @@ def bazi_chart(date: str, time: str | None = None, *, gender: Gender, city: str 
     """Карта Ба Цзы (八字): четыре столпа по точному 节气, скрытые стволы, 10 божеств, сила ХД, 用神/忌神, 调候,
     空亡, Шэнь Ша, столпы удачи, текущий год и динамика; honesty-поля boundary_warnings/tz_note/conventions.
     date ГГГГ-ММ-ДД; time ЧЧ:ММ (без времени — три столпа); gender М|Ж обязателен; city (предпочтительно: исторический
-    пояс + истинное солнечное время) или utc_offset.
+    пояс + истинное солнечное время) или utc_offset; при повторе часа нужны оба.
     as_of ГГГГ-ММ-ДД — прогнозный год/удача на дату."""
     if gender not in get_args(Gender):
         return {"error": "gender: укажи пол М или Ж", "kind": "input"}
@@ -80,22 +79,27 @@ def bazi_chart(date: str, time: str | None = None, *, gender: Gender, city: str 
     return _run("bazi.py", args)
 
 
-def historical_utc_offset(city: str, date: str) -> dict[str, Any]:
-    """Исторический UTC-оффсет и координаты города на дату (IANA tzdb + советские городские окна + алиасы
-    Ленинград/Горький/Свердловск…). NOTE с «⚠» — обязательная оговорка чтения."""
-    code = ("import json,sys; sys.path.insert(0, %r); from timezones import historical_utc_offset, resolve_city; from geo import resolve; "
-            "y,m,d=map(int,%r.split('-')); off,note=historical_utc_offset(%r,y,m,d); city,_=resolve_city(%r); lat,lon=resolve(city); "
-            "print(json.dumps({'city':city,'utc_offset':off,'note':note,'lat':lat,'lon':lon}, ensure_ascii=False))") % (DIR, date, city, city)
-    p = subprocess.run([PY, "-c", code], capture_output=True, text=True, cwd=DIR, timeout=60)
-    if p.returncode != 0:
-        return {"error": p.stderr.strip()[-400:]}
-    return json.loads(p.stdout)
+def historical_utc_offset(city: str, date: str, time: str | None = None,
+                          utc_offset: float | None = None) -> dict[str, Any]:
+    """Исторический UTC-оффсет и координаты города на дату и местное время ЧЧ:ММ.
+    Без времени — на полдень. При повторе часа уточни utc_offset. NOTE с «⚠» обязательна."""
+    from geo import resolve
+    from timezones import historical_utc_offset as offset_at, resolve_city
+    try:
+        y, m, d = map(int, date.split("-"))
+        hh, mm = map(int, time.split(":")) if time is not None else (None, 0)
+        off, note = offset_at(city, y, m, d, hh, mm, utc_offset=utc_offset)
+        city, _ = resolve_city(city)
+        lat, lon = resolve(city)
+    except (ValueError, LookupError) as exc:
+        return {"error": str(exc), "kind": "input"}
+    return {"city": city, "utc_offset": off, "note": note, "lat": lat, "lon": lon}
 
 
-def _place(city, date, lat, lon, utc_offset):
+def _place(city, date, time, lat, lon, utc_offset):
     """city → (lat, lon, utc_offset, tz_note) через historical_utc_offset; без city — как передано."""
     if city:
-        r = historical_utc_offset(city, date)
+        r = historical_utc_offset(city, date, time, utc_offset)
         if "error" in r:
             return None, None, None, r["error"]
         return r["lat"], r["lon"], r["utc_offset"], r.get("note")
@@ -112,28 +116,28 @@ def jyotish_chart(date: str, time: str, lat: float | None = None, lon: float | N
                   city: str | None = None, as_of: str | None = None) -> dict[str, Any]:
     """Джйотиш: Лагна, 9 грах по раши/накшатрам/домам, Вимшоттари даша, йоги, тропический «западный взгляд».
     Лахири, знаковые дома, средний Раху (conventions в ответе). Место: city (исторический пояс + координаты из базы)
-    ИЛИ lat/lon/utc_offset явно."""
-    lat, lon, utc_offset, note = _place(city, date, lat, lon, utc_offset)
+    или lat/lon/utc_offset явно. При повторе часа передай и city, и utc_offset."""
+    lat, lon, utc_offset, note = _place(city, date, time, lat, lon, utc_offset)
     if lat is None or utc_offset is None:
-        return {"error": note or "нужны city или lat+lon+utc_offset"}
+        return {"error": note or "нужны city или lat+lon+utc_offset", "kind": "input"}
     return _with_tz_note(_run("jyotish.py", [date, time, str(lat), str(lon), f"{utc_offset:+g}"] + (["--as-of", as_of] if as_of else [])), note)
 
 
 def human_design_chart(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
     """Дизайн Человека: Тип, Стратегия, Авторитет, Профиль, центры, каналы, крест, PHS; fragile_activations
-    (хрупкость к минутам), convention_warnings (узлы true/mean). Время критично. Пояс: city (исторический) или utc_offset."""
-    _, _, utc_offset, note = _place(city, date, None, None, utc_offset)
+    (хрупкость к минутам), convention_warnings (узлы true/mean). Пояс: city или utc_offset, при повторе часа нужны оба."""
+    _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
-        return {"error": note or "нужны city или utc_offset"}
+        return {"error": note or "нужны city или utc_offset", "kind": "input"}
     return _with_tz_note(_run("hd.py", [date, time, f"{utc_offset:+g}"]), note)
 
 
 def gene_keys_profile(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
     """Генные Ключи: 11 сфер Голограммы, Тень → Дар → Сиддхи, программные партнёры; spectrum_provenance.
-    Пояс: city (исторический) или utc_offset."""
-    _, _, utc_offset, note = _place(city, date, None, None, utc_offset)
+    Пояс: city или utc_offset, при повторе часа нужны оба."""
+    _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
-        return {"error": note or "нужны city или utc_offset"}
+        return {"error": note or "нужны city или utc_offset", "kind": "input"}
     return _with_tz_note(_run("gene_keys.py", [date, time, f"{utc_offset:+g}"]), note)
 
 

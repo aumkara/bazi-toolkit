@@ -8,6 +8,7 @@
 
 Использование:
     python3 bazi.py 1990-05-15 14:30 М --city Москва --json   # город: исторический пояс + истинное солнечное время
+    python3 bazi.py 1990-09-30 02:30 М --city Москва UTC+4    # при повторе часа уточни смещение
     python3 bazi.py 1990-05-15 14:30 М UTC+8                  # города нет в базе — явный пояс
     python3 bazi.py 1985-12-03 Ж UTC+3                        # без времени (три столпа); пояс всё равно обязателен
     python3 bazi.py 2000-01-28 08:00 М UTC+3
@@ -237,7 +238,18 @@ def resolve_forecast_year(as_of_d, tz_off=8):
                               "(сравнение по полудню пояса рождения)")
     return y, boundary
 
-def boundary_warnings(year, month, day, hour, minute, tz_off):
+def _term_clock(year, month, day, hour, minute, wall):
+    """Настенные (год, месяц, день, час, минута) до солнечной поправки.
+
+    Для сравнения с 节 переводим в UTC именно этот момент. Без города часы
+    уже настенные; полдень — запасной вариант только при неизвестном времени.
+    """
+    if wall is not None:
+        return wall
+    return year, month, day, 12 if hour is None else hour, 0 if hour is None else minute
+
+
+def boundary_warnings(year, month, day, hour, minute, tz_off, *, wall=None):
     """Флаги чувствительности столпов к погрешности времени/даты рождения.
     Окна эвристические (отражают типичную неточность записи времени), не астрономические.
     Возвращает список {pillar, severity, detail}."""
@@ -265,10 +277,10 @@ def boundary_warnings(year, month, day, hour, minute, tz_off):
                       "detail": "Время не указано — часовой столп пропущен; проверки месяца/года по полудню"})
 
     # ── 节气 (граница месяца) и 立春 (граница года) ──
-    target = datetime(year, month, day, hh, mi,
-                      tzinfo=timezone(timedelta(hours=tz_off))).astimezone(timezone.utc)
+    civil = _term_clock(year, month, day, hour, minute, wall)
+    target = datetime(*civil, tzinfo=timezone(timedelta(hours=tz_off))).astimezone(timezone.utc)
     jie = []
-    for yy in (year - 1, year, year + 1):
+    for yy in (civil[0] - 1, civil[0], civil[0] + 1):
         jie.extend(get_jie_terms(yy))
     jie.sort(key=lambda x: x[0])
 
@@ -611,8 +623,10 @@ def pillar_json(label, si, bi, dm=None):
         data["ten_god_ru"] = None
     return data
 
-def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None):
-    bm, bb, by = get_bazi_month(year, month, day, hour or 12, minute, tz_off)
+def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None, *, wall=None):
+    """День и час — по входной (для города солнечной) дате; wall — часы до поправки."""
+    civil = _term_clock(year, month, day, hour, minute, wall)
+    bm, bb, by = get_bazi_month(*civil, tz_off)
     ys, yb = year_pillar(by)
     ms, mb = month_pillar(ys, bm) if bm else (None, None)
     ds, db = day_pillar(year, month, day)
@@ -678,7 +692,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     luck = None
     if gender and bm and ms is not None:
-        lp = luck_pillars(year, month, day, hour or 12, minute, tz_off, gender, ys, ms, mb, bm)
+        lp = luck_pillars(*civil, tz_off, gender, ys, ms, mb, bm)
         if lp:
             start_age, direction, plist = lp
             luck = {
@@ -705,13 +719,13 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     # ── динамика: 流年 (текущий год) и текущий 大运 (столп удачи) против натальных ветвей ──
     natal_lbl = [(hb, "Час"), (db, "День"), (mb, "Месяц"), (yb, "Год")]
-    cur_age = cur_year - year
+    cur_age = cur_year - civil[0]
     # Текущий 大运 — по ТОЧНОМУ возрасту на дату as-of и окну в 10 лет [age_start, age_start+10).
     # До 2026-11-09 сравнивался целый возраст (год − год) с полуинтервалом [age_start, age_start+9]:
     # целый возраст 17, 27, 37… не попадал ни в один столп, и раз в десять лет «текущий период» выходил
     # без столпа удачи (luck: null). С issue #8 age_end = age_start + 10 — честная исключающая граница.
     as_of_date = as_of or date.today()
-    cur_age_exact = (as_of_date - date(year, month, day)).days / 365.2425
+    cur_age_exact = (as_of_date - date(*civil[:3])).days / 365.2425
     cur_luck = (next((pp for pp in luck["pillars"]
                       if pp["age_start"] <= cur_age_exact < pp["age_start"] + 10), None)
                 if luck else None)
@@ -739,13 +753,18 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         }
         dynamic["year_vs_luck"] = find_branch_interactions(cur_yb, "流年", [(lb, "大运")])
 
+    inp = {
+        "date": date(*civil[:3]).isoformat(),
+        "time": f"{hour:02d}:{minute:02d}" if hour is not None else None,
+        "gender": gender,
+        "utc_offset": tz_off,
+    }
+    if wall is not None:
+        solar_date = date(year, month, day)
+        inp.update(wall_time=f"{wall[3]:02d}:{wall[4]:02d}", solar_date=solar_date.isoformat(),
+                   solar_day_shift=(solar_date - date(*civil[:3])).days)
     return {
-        "input": {
-            "date": f"{year}-{month:02d}-{day:02d}",
-            "time": f"{hour:02d}:{minute:02d}" if hour is not None else None,
-            "gender": gender,
-            "utc_offset": tz_off,
-        },
+        "input": inp,
         "conventions": conventions_now(),
         "bazi_year": by,
         "bazi_month_number": bm,
@@ -776,7 +795,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         # школа 格局 (子平真诠 по geju.md) — второй взгляд на 用神, не замена школе силы (issue #29)
         "geju": (__import__("geju").analyze(dm, pillars, yongshen, jishen, strength) if mb is not None else None),
         "tiaohou": tiaohou_field,
-        "boundary_warnings": boundary_warnings(year, month, day, hour, minute, tz_off),
+        "boundary_warnings": boundary_warnings(year, month, day, hour, minute, tz_off, wall=civil),
         "kong_wang": [branch_json(kw[0]), branch_json(kw[1])],
         "kong_wang_active": active_kw,
         "interactions": find_interactions([hb, db, mb, yb]),
@@ -800,8 +819,9 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         "dynamic_interactions": dynamic,
     }
 
-def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None):
-    bm, bb, by = get_bazi_month(year, month, day, hour or 12, minute, tz_off)
+def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None, *, wall=None):
+    civil = _term_clock(year, month, day, hour, minute, wall)
+    bm, bb, by = get_bazi_month(*civil, tz_off)
     ys, yb = year_pillar(by)
     ms, mb = month_pillar(ys, bm) if bm else (None, None)
     ds, db = day_pillar(year, month, day)
@@ -815,15 +835,17 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
     # ── Заголовок ──
     print(f"\n{'═'*68}")
     print(f"  КАРТА БА ЦЗЫ (八字)")
-    print(f"  Дата: {year}-{month:02d}-{day:02d}", end="")
-    if hour is not None: print(f" {hour:02d}:{minute:02d}", end="")
+    print(f"  Дата: {civil[0]}-{civil[1]:02d}-{civil[2]:02d}", end="")
+    if hour is not None: print(f" {civil[3]:02d}:{civil[4]:02d}", end="")
     print(f" (UTC{tz_off:+g})", end="")
     if gender: print(f"  Пол: {gender}", end="")
+    if wall is not None:
+        print(f"\n  Истинное солнечное время: {year}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}", end="")
     print(f"\n  Год Ба Цзы: {by}  Месяц: {bm} ({bb})")
     print(f"{'═'*68}")
 
     # ── Граничные предупреждения (чувствительность к точности ввода) ──
-    bw = boundary_warnings(year, month, day, hour, minute, tz_off)
+    bw = boundary_warnings(year, month, day, hour, minute, tz_off, wall=civil)
     if bw:
         print(f"\n  ⚠ ЧУВСТВИТЕЛЬНОСТЬ К ТОЧНОСТИ ВВОДА:")
         for w in bw:
@@ -967,7 +989,7 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     # ── Столпы Удачи ──
     if gender and bm and ms is not None:
-        lp = luck_pillars(year, month, day, hour or 12, minute, tz_off, gender, ys, ms, mb, bm)
+        lp = luck_pillars(*civil, tz_off, gender, ys, ms, mb, bm)
         if lp:
             sa, d, plist = lp
             dstr = "прямое ↑" if d == 1 else "обратное ↓"
@@ -1048,25 +1070,26 @@ def run_tests():
     if ok5: passed += 1
 
     # ТЕКУЩИЙ 大运 — по точному возрасту, окно 10 лет (фикс 2026-11-09). Пример гайда: 1990-05-15 14:30 М,
-    # UTC+4, столпы 壬午 7.19–17.19, 癸未 17.19–27.19, 甲申 27.19–37.19, 乙酉 37.19–…
-    d_gap = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2007, 6, 1))
+    # UTC+4, солнечное время 13:04, столпы 壬午 7.17–17.17, 癸未 17.17–27.17, 甲申 27.17–37.17.
+    wall = (1990, 5, 15, 14, 30)
+    d_gap = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2007, 6, 1), wall=wall)
     lk_gap = d_gap["dynamic_interactions"]["luck"]
     ok6 = lk_gap is not None and lk_gap["pillar"] == "壬午"
     print(f"  {'✓' if ok6 else '✗'} 大运 as-of 2007-06-01 (возраст 17.05) → {lk_gap['pillar'] if lk_gap else None} "
           f"(ожидалось 壬午; раньше — «дыра», null)")
     if ok6: passed += 1
 
-    d_edge = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2026, 11, 9))
+    d_edge = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2026, 11, 9), wall=wall)
     lk_edge = d_edge["dynamic_interactions"]["luck"]
     ok7 = lk_edge is not None and lk_edge["pillar"] == "甲申" and d_edge["dynamic_interactions"]["age_exact"] == 36.49
     print(f"  {'✓' if ok7 else '✗'} 大运 as-of 2026-11-09 (возраст 36.49) → {lk_edge['pillar'] if lk_edge else None} "
-          f"(ожидалось 甲申: окно 27.19–37.19 = [age_start, age_end))")
+          f"(ожидалось 甲申: окно 27.17–37.17 = [age_start, age_end))")
     if ok7: passed += 1
 
-    d_next = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2027, 9, 1))
+    d_next = build_chart_data(1990, 5, 15, 13, 4, "мужской", 4, as_of=_date(2027, 9, 1), wall=wall)
     lk_next = d_next["dynamic_interactions"]["luck"]
     ok8 = lk_next is not None and lk_next["pillar"] == "乙酉"
-    print(f"  {'✓' if ok8 else '✗'} 大运 as-of 2027-09-01 (возраст 37.30 > 37.19) → {lk_next['pillar'] if lk_next else None} "
+    print(f"  {'✓' if ok8 else '✗'} 大运 as-of 2027-09-01 (возраст 37.30 > 37.17) → {lk_next['pillar'] if lk_next else None} "
           f"(ожидалось 乙酉; целый возраст 37 давал «дыру», null)")
     if ok8: passed += 1
 
@@ -1227,20 +1250,19 @@ def main():
               "истинное солнечное время) или UTC+N/UTC-N явно. Без пояса не считаем.", file=sys.stderr)
         sys.exit(2)
 
-    tz_note, wall_time, wall_date, solar_shift = None, None, None, 0
+    tz_note, wall, solar_shift = None, None, 0
     if city:
         try:
-            from timezones import CITIES, historical_utc_offset, true_solar_datetime, resolve_city
-            tz_off, tz_note = historical_utc_offset(city, y, m, d)  # алиасы резолвит сам, резолв — в note
+            from timezones import CITIES, resolve_utc_offset, true_solar_datetime, resolve_city
+            tz_off, tz_note, choices = resolve_utc_offset(city, y, m, d, hour, minute, utc_offset=tz_off)
             city, _ = resolve_city(city)   # современный ключ для долготы (CITIES) и персиста input.city
             if hour is not None:
-                wall_time = f"{hour:02d}:{minute:02d}"   # настенное время ДО солнечной поправки
-                wall_date = f"{y:04d}-{m:02d}-{d:02d}"
+                wall = (y, m, d, hour, minute)
                 _, lon, _ = CITIES[city]
                 # солнечная поправка может перенести момент через полночь — тогда сдвигается и ДАТА
                 # (столп дня от солнечных суток; до 2026-11-09 дата оставалась настенной — Хозяин Дня был неверен
                 # у рождённых 00:xx–01:xx западнее меридиана пояса и 23:xx восточнее)
-                y, m, d, hour, minute, _, solar_shift = true_solar_datetime(y, m, d, hour, minute, lon, tz_off * 15)
+                y, m, d, hour, minute, _, solar_shift = true_solar_datetime(*wall, lon, tz_off * 15)
         except KeyError as exc:
             # Громкий отказ по общему контракту cli_errors: stderr (гейт errs.log) + код 2 + JSON-конверт при --json
             import cli_errors
@@ -1251,29 +1273,28 @@ def main():
             raise cli_errors.InputError(f"не удалось определить пояс и солнечное время для «{city}»: {exc}")
 
     if json_mode:
-        data = build_chart_data(y, m, d, hour, minute, gender, tz_off, as_of=as_of)
+        data = build_chart_data(y, m, d, hour, minute, gender, tz_off, as_of=as_of, wall=wall)
         if city:
             # персист ВХОДА как его назвал пользователь (фикс «солнечной ловушки» 2026-07-18):
             # input.time — истинное солнечное (пересчитано), сверку/пересчёт архива вести
             # по city + wall_time, НЕ по input.time
             data["input"]["city"] = city
-            data["input"]["wall_time"] = wall_time
-            if wall_date:
-                data["input"]["solar_date"] = data["input"]["date"]   # дата солнечных суток (столп дня — от неё)
-                data["input"]["date"] = wall_date                     # настенная дата, как ввёл пользователь
-                data["input"]["solar_day_shift"] = solar_shift
-            data["input"]["time_note"] = ("input.time — истинное солнечное время (пересчитано из "
-                                          "wall_time по долготе города); сверка персиста и пересчёт — "
-                                          "по city + date + wall_time, не по input.time/solar_date"
+            if choices:
+                data["input"]["utc_offset_options"] = choices
+            data["input"].setdefault("wall_time", None)
+            data["input"]["time_note"] = ("input.time — истинное солнечное время для столпов дня и часа. "
+                                          "Год, месяц и начало удачи — по моменту рождения. "
+                                          "Для пересчёта используй city + date + wall_time и при повторе часа utc_offset"
                                           + (f"; солнечная поправка перенесла момент через полночь: столп дня — от {data['input']['solar_date']} "
                                              f"(сдвиг {solar_shift:+d} сут), школа «день по настенной дате» дала бы другого Хозяина Дня" if solar_shift else ""))
             data["input"]["tz_note"] = tz_note   # оговорка пояса (⚠ — обязательная оговорка чтения)
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
-        print_full_chart(y, m, d, hour, minute, gender, tz_off, as_of=as_of)
+        print_full_chart(y, m, d, hour, minute, gender, tz_off, as_of=as_of, wall=wall)
         if tz_note:
             print(f"  Город: {city}; пояс UTC{tz_off:+g}. {tz_note}")
         if solar_shift:
+            wall_date = datetime(*wall).date().isoformat()
             print(f"  ⚠ Солнечная поправка перенесла рождение через полночь: столп дня — от {y:04d}-{m:02d}-{d:02d} "
                   f"(настенная дата {wall_date}, сдвиг {solar_shift:+d} сут).")
 

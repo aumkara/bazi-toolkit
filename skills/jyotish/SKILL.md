@@ -25,7 +25,8 @@ PY="$BAZI/.venv/bin/python"
 
 ```bash
 # координаты + UTC-смещение города:
-"$PY" -c "import sys; sys.path.insert(0,'$BAZI'); from geo import resolve; from timezones import historical_utc_offset; lat,lon=resolve('Москва'); print(lat,lon, historical_utc_offset('Москва',1990,5,15))"
+"$PY" -c "import sys; sys.path.insert(0,'$BAZI'); from geo import resolve; from timezones import historical_utc_offset; lat,lon=resolve('Москва'); print(lat,lon, historical_utc_offset('Москва',1990,5,15,14,30))"
+# Повтор часа → уточни смещение и передай utc_offset=ЧИСЛО. Пропущенная минута → уточни время.
 # расчёт: jyotish.py ДАТА ВРЕМЯ ШИРОТА ДОЛГОТА +СМЕЩЕНИЕ --json
 "$PY" "$BAZI/jyotish.py" 1990-05-15 14:30 55.75 37.62 +4 --json
 "$PY" "$BAZI/jyotish.py" --test
