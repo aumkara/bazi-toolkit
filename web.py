@@ -106,8 +106,7 @@ def compute(params):
     import bazi_report
     import md2html
     from mcp_server import bazi_chart
-    chart = bazi_chart(params["date"], params["time"], params["gender"], city=params["city"],
-                       utc_offset=params["utc_offset"], as_of=params["as_of"])
+    chart = bazi_chart(**params)
     if not isinstance(chart, dict) or "error" in chart or "pillars" not in chart:
         raise BadRequest("Калькулятор отказался считать: " + str((chart or {}).get("error", "неизвестная ошибка"))[:400], 422)
 
