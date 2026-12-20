@@ -20,6 +20,7 @@
 """
 import sys, math, json, os
 import cli_errors
+from json_contract import emit
 from chart_input import parse_clock, parse_date, parse_offset
 from datetime import datetime, time, timedelta, timezone
 from ephemeris import sun_lon, julian_day, jd_to_datetime as jd_to_dt, find_solar_term as find_term  # λ☉ — только Swiss Ephemeris
@@ -1296,7 +1297,7 @@ def main():
                                           + (f"; солнечная поправка перенесла момент через полночь: столп дня — от {data['input']['solar_date']} "
                                              f"(сдвиг {solar_shift:+d} сут), школа «день по настенной дате» дала бы другого Хозяина Дня" if solar_shift else ""))
             data["input"]["tz_note"] = tz_note   # оговорка пояса (⚠ — обязательная оговорка чтения)
-        print(json.dumps(data, ensure_ascii=False, indent=2))
+        emit("bazi", data)
     else:
         print_full_chart(y, m, d, hour, minute, gender, tz_off, as_of=as_of, wall=wall)
         if tz_note:

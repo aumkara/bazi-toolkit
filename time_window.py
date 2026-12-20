@@ -6,7 +6,6 @@
 time_window.py ГГГГ-ММ-ДД ЧЧ:ММ ШИРОТА ДОЛГОТА ОФФСЕТ [--span МИНУТ] [--json]
 time_window.py --test
 """
-import json
 import sys
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -16,6 +15,7 @@ import cli_errors
 import hd
 import jyotish
 from chart_input import checked_offset, coordinates, parse_clock, parse_date, parse_offset
+from json_contract import emit
 from timezones import true_solar_datetime
 
 
@@ -292,7 +292,7 @@ def main():
     wall, lat, lon, offset, span, json_mode = parse_args(sys.argv[1:])
     data = build_window(wall, lat, lon, offset, span)
     if json_mode:
-        print(json.dumps(data, ensure_ascii=False, indent=2))
+        emit("time_window", data)
     else:
         print("Показатель | Значение | Раньше | Позже")
         for item in data["items"]:

@@ -19,6 +19,7 @@ CLI:
   python3 infographics.py --test                → golden-самопроверка
 """
 import sys, json, math, re
+from json_contract import check_header
 
 # Традиционные цвета 五行 (различимы и в ч/б: насыщенность/светлота разная)
 EL_ORDER = ["Дерево", "Огонь", "Земля", "Металл", "Вода"]
@@ -2072,7 +2073,6 @@ if __name__ == "__main__":
         sys.stderr.write(_USAGE + "\n")
         sys.exit(2)
     path = sys.argv[1]
-    d = json.load(open(path, encoding="utf-8"))
     if "--product" in sys.argv:
         pidx = sys.argv.index("--product") + 1
         if pidx >= len(sys.argv):
@@ -2084,6 +2084,19 @@ if __name__ == "__main__":
             sys.stderr.write(f"ОШИБКА: неизвестный --product «{system}»; допустимо: "
                              + ", ".join(sorted(PRODUCT_CHARTS)) + "\n")
             sys.exit(2)
+    else:
+        modes = {"--demo-hd": "hd", "--demo-jy": "jyotish", "--demo-mx": "matrix",
+                 "--demo-tb": "tibetan", "--demo-gk": "gene_keys", "--demo-syn": "synthesis"}
+        system = next((name for flag, name in modes.items() if flag in sys.argv), "bazi")
+    try:
+        with open(path, encoding="utf-8") as file:
+            d = json.load(file)
+        if system != "synthesis":  # у синтеза нет входной карты
+            check_header(d, system)
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"ОШИБКА: {exc}\n")
+        sys.exit(2)
+    if "--product" in sys.argv:
         section = product_section(system, d)
         if "--append-to" in sys.argv:
             # идемпотентный аппенд В КОДЕ: повторный прогон (ретрай Шага 4.5) не дублирует блок
@@ -2093,7 +2106,8 @@ if __name__ == "__main__":
                 sys.exit(2)
             target = sys.argv[aidx]
             try:
-                existing = open(target, encoding="utf-8").read()
+                with open(target, encoding="utf-8") as file:
+                    existing = file.read()
             except OSError as e:
                 sys.stderr.write(f"ОШИБКА --append-to: {e}\n")
                 sys.exit(2)

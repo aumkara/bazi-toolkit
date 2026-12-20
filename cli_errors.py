@@ -8,7 +8,7 @@
   код 2 — неверный или неполный ввод (дата, время, пояс, город, флаги);
   код 1 — внутренняя ошибка либо красный --test.
 Сообщение об ошибке идёт в stderr строкой «ОШИБКА: …» (или подсказкой по использованию), без трассировки;
-в режиме --json в stdout дополнительно печатается {"error": {"kind": "input"|"internal", "message": "..."}} —
+в режиме --json в stdout дополнительно печатается документ cli_error с полем error (kind и message) —
 потребителю не нужно разбирать stderr. Трассировка печатается только при BAZI_DEBUG=1.
 
 Что считается неверным вводом: InputError откуда угодно, а также ValueError / KeyError / IndexError / OverflowError,
@@ -30,6 +30,7 @@ import json
 import os
 import sys
 import traceback
+from json_contract import versioned
 
 
 class InputError(Exception):
@@ -50,7 +51,7 @@ def _emit_json(kind, message):
     global _reported
     _reported = True
     sys.stdout.flush()
-    print(json.dumps({"error": {"kind": kind, "message": message}}, ensure_ascii=False))
+    print(json.dumps(versioned("cli_error", {"error": {"kind": kind, "message": message}}), ensure_ascii=False))
     sys.stdout.flush()
 
 

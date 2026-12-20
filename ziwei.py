@@ -10,7 +10,8 @@
     python3 ziwei.py --solar 1990-05-15 14 М --json
     python3 ziwei.py --test
 """
-import sys, json
+import sys
+from json_contract import emit
 
 STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
 BRANCHES = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
@@ -484,7 +485,7 @@ def main():
 
         chart = build_chart(ly, lm, ld, lh, gender, year_stem_idx=ys)
         if json_mode:
-            print(json.dumps(chart_json(chart, ly, lm, ld, lh, source=source), ensure_ascii=False, indent=2))
+            emit("ziwei", chart_json(chart, ly, lm, ld, lh, source=source))
         else:
             if source["calendar"] == "gregorian":
                 leap = " leap" if source["converted_lunar"]["is_leap_month"] else ""

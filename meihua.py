@@ -18,11 +18,11 @@ meihua.py — калькулятор Мэй Хуа И Шу (梅花易数, Нум
 Везде можно добавить --json. Нумерация триграмм — 先天 (1 乾 2 兑 3 离 4 震 5 巽 6 坎 7 艮 8 坤), гексаграмм — 文王.
 Зависимостей нет; lunar-python нужен только для --time без --lunar.
 """
-import json
 import sys
 
 import cli_errors
 from chart_input import parse_clock, parse_date
+from json_contract import emit
 
 # триграммы 先天: номер → (中文, черты снизу вверх (1 = ян), стихия, символ, рус.)
 TRIGRAMS = {
@@ -372,7 +372,7 @@ def main():
     else:
         print("нужно --numbers N1 N2 [N3] или --time ГГГГ-ММ-ДД ЧЧ:ММ [--lunar Г М Д] [--minutes]", file=sys.stderr); return 2
     if json_mode:
-        print(json.dumps(r, ensure_ascii=False, indent=2))
+        emit("meihua", r)
     else:
         print_text(r)
     return 0

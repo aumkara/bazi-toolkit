@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 
 import bazi  # общий бутстрап ephemeris под .venv
 import cli_errors
+from json_contract import emit
 import jyotish
 from chart_input import match_birth
 
@@ -511,7 +512,7 @@ def main():
     bp, jp, years, as_of, json_mode = parse_args(sys.argv[1:])
     result = build_signals(read_input(bp, "bazi"), read_input(jp, "jyotish"), years, as_of)
     if json_mode:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        emit("retro_signals", result)
     else:
         print(result["source_note"])
         for s in result["signals"]:

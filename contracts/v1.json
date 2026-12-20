@@ -1,0 +1,4356 @@
+{
+  "bazi": {
+    "bazi_month_branch": "string",
+    "bazi_month_number": "integer",
+    "bazi_year": "integer",
+    "boundary_warnings": [
+      {
+        "detail": "string",
+        "pillar": "string",
+        "severity": "string"
+      }
+    ],
+    "conventions": {
+      "hidden_stem_weights": "string",
+      "late_zi_day": "string",
+      "late_zi_hour_stem": "string",
+      "month_change": "string",
+      "shensha_base": "string",
+      "switches": {
+        "--late-zi-hour-stem": "string",
+        "--shensha-base": "string",
+        "--tianyi": "string",
+        "--yangren-yin": "string"
+      },
+      "tianyi_version": "string",
+      "yangren_yin_stems": "string",
+      "year_change": "string",
+      "yongshen": "string"
+    },
+    "current_year": {
+      "branch": {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string",
+            "ten_god": "string",
+            "ten_god_ru": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      },
+      "clashes_natal": "boolean",
+      "pillar": "string",
+      "stem": {
+        "element": "string",
+        "element_index": "integer",
+        "index": "integer",
+        "name": "string",
+        "polarity": "string"
+      },
+      "ten_god": "string",
+      "ten_god_ru": "string",
+      "year": "integer",
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "lichun_utc": "string",
+        "rule": "string"
+      }
+    },
+    "day_master": {
+      "element": "string",
+      "element_index": "integer",
+      "index": "integer",
+      "name": "string",
+      "polarity": "string"
+    },
+    "day_pillar": {
+      "name": "string",
+      "nayin": "string",
+      "sexagenary_position": "integer"
+    },
+    "dynamic_interactions": {
+      "age": "integer",
+      "age_exact": "number",
+      "as_of_year": "integer",
+      "luck": {
+        "age_end": "number",
+        "age_start": "number",
+        "branch": "string",
+        "pillar": "string",
+        "vs_natal": [
+          "string"
+        ]
+      },
+      "year": {
+        "branch": "string",
+        "pillar": "string",
+        "vs_natal": [
+          "string"
+        ]
+      },
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "lichun_utc": "string",
+        "rule": "string"
+      },
+      "year_vs_luck": []
+    },
+    "element_balance": {
+      "Вода": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Дерево": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Земля": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Металл": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Огонь": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      }
+    },
+    "geju": {
+      "basis": {
+        "how": "string",
+        "month_branch": "string",
+        "stem": "string",
+        "ten_god": "string"
+      },
+      "comparison": {
+        "text": "string",
+        "verdict": "string",
+        "yongshen_strength_school": [
+          "string"
+        ]
+      },
+      "favourable": {
+        "element_idx": [
+          "integer"
+        ],
+        "elements": [
+          "string"
+        ],
+        "ten_gods": [
+          "string"
+        ]
+      },
+      "note": "null",
+      "present": {
+        "favourable": [
+          "string"
+        ],
+        "unfavourable": []
+      },
+      "rule_note": "string",
+      "source": "string",
+      "special_candidates": [],
+      "status": "string",
+      "structure": "string",
+      "unfavourable": {
+        "element_idx": [
+          "integer"
+        ],
+        "elements": [
+          "string"
+        ],
+        "ten_gods": [
+          "string"
+        ]
+      },
+      "use": "string"
+    },
+    "hongluan": {
+      "animal": "string",
+      "element": "string",
+      "element_index": "integer",
+      "hidden_stems": [
+        {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        }
+      ],
+      "index": "integer",
+      "name": "string"
+    },
+    "input": {
+      "city": "string",
+      "date": "string",
+      "gender": "string",
+      "solar_date": "string",
+      "solar_day_shift": "integer",
+      "time": "string",
+      "time_note": "string",
+      "tz_note": "string",
+      "utc_offset": "integer",
+      "wall_time": "string"
+    },
+    "interactions": [
+      "string"
+    ],
+    "jishen": [
+      {
+        "element": "string",
+        "index": "integer"
+      }
+    ],
+    "kong_wang": [
+      {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      }
+    ],
+    "kong_wang_active": [],
+    "luck_pillars": {
+      "direction": "string",
+      "pillars": [
+        {
+          "age_end": "number",
+          "age_start": "number",
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "name": "string",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        }
+      ],
+      "start_age": "number"
+    },
+    "pillars": {
+      "day": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      },
+      "hour": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      },
+      "month": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      },
+      "year": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      }
+    },
+    "shensha": [
+      {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string"
+      }
+    ],
+    "strength": {
+      "borderline": "boolean",
+      "label": "string",
+      "score": "integer",
+      "support_share": "number"
+    },
+    "ten_gods": [
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "integer"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      }
+    ],
+    "tianxi": {
+      "animal": "string",
+      "element": "string",
+      "element_index": "integer",
+      "hidden_stems": [
+        {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        }
+      ],
+      "index": "integer",
+      "name": "string"
+    },
+    "tiaohou": {
+      "aligns_with_yongshen": "boolean",
+      "auxiliary": {
+        "element": "string",
+        "element_index": "integer",
+        "stem": "string",
+        "stem_index": "integer"
+      },
+      "primary": {
+        "element": "string",
+        "element_index": "integer",
+        "stem": "string",
+        "stem_index": "integer"
+      }
+    },
+    "yongshen": [
+      {
+        "element": "string",
+        "index": "integer",
+        "source": "string"
+      }
+    ],
+    "yongshen_alt": [
+      {
+        "element": "string",
+        "index": "integer"
+      }
+    ],
+    "yongshen_basis": "string",
+    "yongshen_borderline": "boolean"
+  },
+  "bazi:no_hour": {
+    "bazi_month_branch": "string",
+    "bazi_month_number": "integer",
+    "bazi_year": "integer",
+    "boundary_warnings": [
+      {
+        "detail": "string",
+        "pillar": "string",
+        "severity": "string"
+      }
+    ],
+    "conventions": {
+      "hidden_stem_weights": "string",
+      "late_zi_day": "string",
+      "late_zi_hour_stem": "string",
+      "month_change": "string",
+      "shensha_base": "string",
+      "switches": {
+        "--late-zi-hour-stem": "string",
+        "--shensha-base": "string",
+        "--tianyi": "string",
+        "--yangren-yin": "string"
+      },
+      "tianyi_version": "string",
+      "yangren_yin_stems": "string",
+      "year_change": "string",
+      "yongshen": "string"
+    },
+    "current_year": {
+      "branch": {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string",
+            "ten_god": "string",
+            "ten_god_ru": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      },
+      "clashes_natal": "boolean",
+      "pillar": "string",
+      "stem": {
+        "element": "string",
+        "element_index": "integer",
+        "index": "integer",
+        "name": "string",
+        "polarity": "string"
+      },
+      "ten_god": "string",
+      "ten_god_ru": "string",
+      "year": "integer",
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "lichun_utc": "string",
+        "rule": "string"
+      }
+    },
+    "day_master": {
+      "element": "string",
+      "element_index": "integer",
+      "index": "integer",
+      "name": "string",
+      "polarity": "string"
+    },
+    "day_pillar": {
+      "name": "string",
+      "nayin": "string",
+      "sexagenary_position": "integer"
+    },
+    "dynamic_interactions": {
+      "age": "integer",
+      "age_exact": "number",
+      "as_of_year": "integer",
+      "luck": {
+        "age_end": "number",
+        "age_start": "number",
+        "branch": "string",
+        "pillar": "string",
+        "vs_natal": [
+          "string"
+        ]
+      },
+      "year": {
+        "branch": "string",
+        "pillar": "string",
+        "vs_natal": []
+      },
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "lichun_utc": "string",
+        "rule": "string"
+      },
+      "year_vs_luck": []
+    },
+    "element_balance": {
+      "Вода": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Дерево": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Земля": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Металл": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      },
+      "Огонь": {
+        "index": "integer",
+        "percent": "number",
+        "weight": "number"
+      }
+    },
+    "geju": {
+      "basis": {
+        "how": "string",
+        "month_branch": "string",
+        "stem": "string",
+        "ten_god": "string"
+      },
+      "comparison": {
+        "text": "string",
+        "verdict": "string",
+        "yongshen_strength_school": [
+          "string"
+        ]
+      },
+      "favourable": {
+        "element_idx": [
+          "integer"
+        ],
+        "elements": [
+          "string"
+        ],
+        "ten_gods": [
+          "string"
+        ]
+      },
+      "note": "null",
+      "present": {
+        "favourable": [
+          "string"
+        ],
+        "unfavourable": []
+      },
+      "rule_note": "string",
+      "source": "string",
+      "special_candidates": [],
+      "status": "string",
+      "structure": "string",
+      "unfavourable": {
+        "element_idx": [
+          "integer"
+        ],
+        "elements": [
+          "string"
+        ],
+        "ten_gods": [
+          "string"
+        ]
+      },
+      "use": "string"
+    },
+    "hongluan": {
+      "animal": "string",
+      "element": "string",
+      "element_index": "integer",
+      "hidden_stems": [
+        {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        }
+      ],
+      "index": "integer",
+      "name": "string"
+    },
+    "input": {
+      "date": "string",
+      "gender": "string",
+      "time": "null",
+      "utc_offset": "integer"
+    },
+    "interactions": [],
+    "jishen": [
+      {
+        "element": "string",
+        "index": "integer"
+      }
+    ],
+    "kong_wang": [
+      {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      }
+    ],
+    "kong_wang_active": [],
+    "luck_pillars": {
+      "direction": "string",
+      "pillars": [
+        {
+          "age_end": "number",
+          "age_start": "number",
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "name": "string",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        }
+      ],
+      "start_age": "number"
+    },
+    "pillars": {
+      "day": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      },
+      "hour": {
+        "branch": "null",
+        "label": "string",
+        "name": "null",
+        "nayin": "null",
+        "nayin_element": "null",
+        "sexagenary_position": "null",
+        "stem": "null",
+        "ten_god": "null",
+        "ten_god_ru": "null"
+      },
+      "month": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      },
+      "year": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "label": "string",
+        "name": "string",
+        "nayin": "string",
+        "nayin_element": "string",
+        "sexagenary_position": "integer",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string"
+      }
+    },
+    "shensha": [
+      {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string"
+      }
+    ],
+    "strength": {
+      "borderline": "boolean",
+      "label": "string",
+      "score": "integer",
+      "support_share": "number"
+    },
+    "ten_gods": [
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "integer"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      },
+      {
+        "name": "string",
+        "name_ru": "string",
+        "weight": "number"
+      }
+    ],
+    "tianxi": {
+      "animal": "string",
+      "element": "string",
+      "element_index": "integer",
+      "hidden_stems": [
+        {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        }
+      ],
+      "index": "integer",
+      "name": "string"
+    },
+    "tiaohou": {
+      "aligns_with_yongshen": "boolean",
+      "auxiliary": {
+        "element": "string",
+        "element_index": "integer",
+        "stem": "string",
+        "stem_index": "integer"
+      },
+      "primary": {
+        "element": "string",
+        "element_index": "integer",
+        "stem": "string",
+        "stem_index": "integer"
+      }
+    },
+    "yongshen": [
+      {
+        "element": "string",
+        "index": "integer",
+        "source": "string"
+      }
+    ],
+    "yongshen_alt": [
+      {
+        "element": "string",
+        "index": "integer"
+      }
+    ],
+    "yongshen_basis": "string",
+    "yongshen_borderline": "boolean"
+  },
+  "bazi_reverse": {
+    "conventions": {
+      "late_zi": "string",
+      "month_boundary": "string"
+    },
+    "matches": [
+      {
+        "date": "string",
+        "hours": "string",
+        "note": "null"
+      }
+    ],
+    "pillars": [
+      "string"
+    ],
+    "range": [
+      "integer"
+    ],
+    "reason": "null",
+    "utc_offset": "integer"
+  },
+  "cli_error": {
+    "error": {
+      "kind": "string",
+      "message": "string"
+    }
+  },
+  "compat": {
+    "bazi": {
+      "confidence": "string",
+      "criteria": [
+        {
+          "detail": "string",
+          "dir": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "dir": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        }
+      ],
+      "marriage_caveat": "null",
+      "relationship_type": "string",
+      "scale": "string",
+      "system": "string",
+      "total": "number",
+      "verdict": "string"
+    },
+    "ease_friction": {
+      "directional": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "ease": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "friction": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "note": "string"
+    },
+    "human_design": {
+      "authorities": {
+        "A": "string",
+        "B": "string"
+      },
+      "companionship": [
+        {
+          "centers": "string",
+          "channel": "string",
+          "name": "string"
+        }
+      ],
+      "compromise": [
+        {
+          "centers": "string",
+          "channel": "string",
+          "name": "string",
+          "who": "string"
+        }
+      ],
+      "confidence": "string",
+      "counts": {
+        "companionship": "integer",
+        "compromise": "integer",
+        "dominance": "integer",
+        "electromagnetic": "integer"
+      },
+      "dominance": [],
+      "electromagnetic": [],
+      "scale": "string",
+      "system": "string",
+      "type_note": "string",
+      "types": {
+        "A": "string",
+        "B": "string"
+      }
+    },
+    "jyotish": {
+      "ambiguous_kutas": [],
+      "confidence": "string",
+      "dosha_cancellations": {
+        "bhakut": "null",
+        "mangal_A": "string",
+        "mangal_B": "string",
+        "nadi": "null"
+      },
+      "groom_is": "string",
+      "house_overlay": {
+        "A_in_B": [
+          {
+            "area": "string",
+            "house": "integer",
+            "planet": "string",
+            "polarity": "string"
+          }
+        ],
+        "B_in_A": [
+          {
+            "area": "string",
+            "house": "integer",
+            "planet": "string",
+            "polarity": "string"
+          }
+        ],
+        "note": "string"
+      },
+      "kutas": [
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        }
+      ],
+      "mangal_signal": {
+        "A_cancel": "string",
+        "A_mars_state": "null",
+        "A_points": [
+          "string"
+        ],
+        "A_present": "boolean",
+        "B_cancel": "string",
+        "B_mars_state": "null",
+        "B_points": [
+          "string"
+        ],
+        "B_present": "boolean",
+        "method_note": "string",
+        "note_verdict": "string"
+      },
+      "marriage_caveat": "null",
+      "relationship_type": "string",
+      "roles_defined": "boolean",
+      "scale": "string",
+      "school_note": "string",
+      "seventh_house": {
+        "A": {
+          "aspects": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "confidence": "string",
+          "detail": "string",
+          "label": "string",
+          "lord": "string",
+          "lord_dignity": "string",
+          "lord_house": "integer",
+          "occupants": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "score": "integer"
+        },
+        "B": {
+          "aspects": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "confidence": "string",
+          "detail": "string",
+          "label": "string",
+          "lord": "string",
+          "lord_dignity": "string",
+          "lord_house": "integer",
+          "occupants": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "score": "integer"
+        }
+      },
+      "system": "string",
+      "time_fragility": {
+        "A": "null",
+        "B": "null"
+      },
+      "total": "number",
+      "total_display": "string",
+      "totals_by_groom": {
+        "A": "number"
+      },
+      "verdict": "string"
+    },
+    "meta": {
+      "framing": "string",
+      "independence": "string",
+      "marriage_systems_note": "null",
+      "note": "string",
+      "relationship_type": "string"
+    }
+  },
+  "compat:both_roles": {
+    "bazi": {
+      "confidence": "string",
+      "criteria": [
+        {
+          "detail": "string",
+          "dir": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "dir": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        }
+      ],
+      "marriage_caveat": "null",
+      "relationship_type": "string",
+      "scale": "string",
+      "system": "string",
+      "total": "number",
+      "verdict": "string"
+    },
+    "ease_friction": {
+      "directional": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "ease": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "friction": [
+        {
+          "detail": "string",
+          "system": "string",
+          "topic": "string"
+        }
+      ],
+      "note": "string"
+    },
+    "human_design": {
+      "authorities": {
+        "A": "string",
+        "B": "string"
+      },
+      "companionship": [
+        {
+          "centers": "string",
+          "channel": "string",
+          "name": "string"
+        }
+      ],
+      "compromise": [
+        {
+          "centers": "string",
+          "channel": "string",
+          "name": "string",
+          "who": "string"
+        }
+      ],
+      "confidence": "string",
+      "counts": {
+        "companionship": "integer",
+        "compromise": "integer",
+        "dominance": "integer",
+        "electromagnetic": "integer"
+      },
+      "dominance": [],
+      "electromagnetic": [],
+      "scale": "string",
+      "system": "string",
+      "type_note": "string",
+      "types": {
+        "A": "string",
+        "B": "string"
+      }
+    },
+    "jyotish": {
+      "ambiguous_kutas": [
+        "string"
+      ],
+      "confidence": "string",
+      "dosha_cancellations": {
+        "bhakut": "null",
+        "mangal_A": "string",
+        "mangal_B": "string",
+        "nadi": "null"
+      },
+      "groom_is": "null",
+      "house_overlay": {
+        "A_in_B": [
+          {
+            "area": "string",
+            "house": "integer",
+            "planet": "string",
+            "polarity": "string"
+          }
+        ],
+        "B_in_A": [
+          {
+            "area": "string",
+            "house": "integer",
+            "planet": "string",
+            "polarity": "string"
+          }
+        ],
+        "note": "string"
+      },
+      "kutas": [
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number",
+          "scores_by_groom": {
+            "A": "number",
+            "B": "number"
+          },
+          "status": "string"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number",
+          "scores_by_groom": {
+            "A": "number",
+            "B": "number"
+          },
+          "status": "string"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "null",
+          "scores_by_groom": {
+            "A": "number",
+            "B": "number"
+          },
+          "status": "string"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        },
+        {
+          "detail": "string",
+          "directional": "boolean",
+          "max": "integer",
+          "name": "string",
+          "score": "number"
+        }
+      ],
+      "mangal_signal": {
+        "A_cancel": "string",
+        "A_mars_state": "null",
+        "A_points": [
+          "string"
+        ],
+        "A_present": "boolean",
+        "B_cancel": "string",
+        "B_mars_state": "null",
+        "B_points": [
+          "string"
+        ],
+        "B_present": "boolean",
+        "method_note": "string",
+        "note_verdict": "string"
+      },
+      "marriage_caveat": "null",
+      "relationship_type": "string",
+      "roles_defined": "boolean",
+      "scale": "string",
+      "school_note": "string",
+      "seventh_house": {
+        "A": {
+          "aspects": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "confidence": "string",
+          "detail": "string",
+          "label": "string",
+          "lord": "string",
+          "lord_dignity": "string",
+          "lord_house": "integer",
+          "occupants": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "score": "integer"
+        },
+        "B": {
+          "aspects": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "confidence": "string",
+          "detail": "string",
+          "label": "string",
+          "lord": "string",
+          "lord_dignity": "string",
+          "lord_house": "integer",
+          "occupants": [
+            {
+              "planet": "string",
+              "polarity": "string"
+            }
+          ],
+          "score": "integer"
+        }
+      },
+      "system": "string",
+      "time_fragility": {
+        "A": "null",
+        "B": "null"
+      },
+      "total": "null",
+      "total_display": "string",
+      "totals_by_groom": {
+        "A": "number",
+        "B": "number"
+      },
+      "verdict": "string"
+    },
+    "meta": {
+      "framing": "string",
+      "independence": "string",
+      "marriage_systems_note": "null",
+      "note": "string",
+      "relationship_type": "string"
+    }
+  },
+  "gene_keys": {
+    "fragile_spheres": [
+      {
+        "key_line": "string",
+        "minutes": "number",
+        "sphere": "string"
+      }
+    ],
+    "input": {
+      "birth_local": "string"
+    },
+    "prime_gifts": [
+      {
+        "body": "string",
+        "gate": "integer",
+        "gift": "string",
+        "gift_ru": "string",
+        "is_prime_gift": "boolean",
+        "key_line": "string",
+        "line": "integer",
+        "minutes_to_line_change": "number",
+        "programming_partner": {
+          "gift": "string",
+          "gift_ru": "string",
+          "key": "integer",
+          "note": "string",
+          "shadow": "string",
+          "shadow_ru": "string",
+          "siddhi": "string",
+          "siddhi_ru": "string"
+        },
+        "sequence": "string",
+        "shadow": "string",
+        "shadow_ru": "string",
+        "siddhi": "string",
+        "siddhi_ru": "string",
+        "side": "string",
+        "sphere": "string",
+        "sphere_ru": "string"
+      }
+    ],
+    "sequences": {
+      "Активация": [
+        "string"
+      ],
+      "Венера": [
+        "string"
+      ],
+      "Жемчужина": [
+        "string"
+      ]
+    },
+    "spectrum_provenance": "string",
+    "spheres": [
+      {
+        "body": "string",
+        "gate": "integer",
+        "gift": "string",
+        "gift_ru": "string",
+        "is_prime_gift": "boolean",
+        "key_line": "string",
+        "line": "integer",
+        "minutes_to_line_change": "number",
+        "programming_partner": {
+          "gift": "string",
+          "gift_ru": "string",
+          "key": "integer",
+          "note": "string",
+          "shadow": "string",
+          "shadow_ru": "string",
+          "siddhi": "string",
+          "siddhi_ru": "string"
+        },
+        "sequence": "string",
+        "shadow": "string",
+        "shadow_ru": "string",
+        "siddhi": "string",
+        "siddhi_ru": "string",
+        "side": "string",
+        "sphere": "string",
+        "sphere_ru": "string"
+      }
+    ],
+    "system": "string"
+  },
+  "hd": {
+    "activations": {
+      "design": [
+        {
+          "base": "integer",
+          "body": "string",
+          "body_ru": "string",
+          "color": "integer",
+          "gate": "integer",
+          "line": "integer",
+          "lon": "number",
+          "minutes_to_color_change": "number",
+          "minutes_to_line_change": "number",
+          "minutes_to_tone_change": "number",
+          "tone": "integer"
+        }
+      ],
+      "personality": [
+        {
+          "base": "integer",
+          "body": "string",
+          "body_ru": "string",
+          "color": "integer",
+          "gate": "integer",
+          "line": "integer",
+          "lon": "number",
+          "minutes_to_color_change": "number",
+          "minutes_to_line_change": "number",
+          "minutes_to_tone_change": "number",
+          "tone": "integer"
+        }
+      ]
+    },
+    "all_channels": [
+      {
+        "centers": "string",
+        "defined": "boolean",
+        "gates": "string",
+        "name": "string"
+      }
+    ],
+    "authority": "string",
+    "convention_warnings": [],
+    "defined_centers": [
+      "string"
+    ],
+    "defined_channels": [
+      {
+        "centers": "string",
+        "gates": "string",
+        "name": "string"
+      }
+    ],
+    "definition": "string",
+    "definition_components": "integer",
+    "fragile_activations": [
+      {
+        "body": "string",
+        "gate_line": "string",
+        "minutes": "number"
+      }
+    ],
+    "incarnation_cross": {
+      "angle": "string",
+      "gates": [
+        "integer"
+      ],
+      "notation": "string"
+    },
+    "input": {
+      "birth_local": "string"
+    },
+    "node_convention": "string",
+    "not_self_theme": "string",
+    "open_centers": [
+      "string"
+    ],
+    "phs": {
+      "determination": {
+        "base": "integer",
+        "based_on": "string",
+        "color": "integer",
+        "full": "string",
+        "minutes_to_color_change": "number",
+        "minutes_to_subtype_flip": "number",
+        "minutes_to_tone_change": "number",
+        "name": "string",
+        "side": "string",
+        "subtype": "string",
+        "tone": "integer"
+      },
+      "environment": {
+        "based_on": "string",
+        "color": "integer",
+        "minutes_to_color_change": "number",
+        "name": "string",
+        "side": "string",
+        "tone": "integer"
+      },
+      "note": "string",
+      "sensitivity": {
+        "color_bin_minutes": "number",
+        "text": "string",
+        "tone_bin_minutes": "number"
+      },
+      "warnings": [
+        "string"
+      ]
+    },
+    "profile": "string",
+    "profile_names": [
+      "string"
+    ],
+    "signature": "string",
+    "strategy": "string",
+    "system": "string",
+    "type": "string"
+  },
+  "historical_utc_offset": {
+    "city": "string",
+    "lat": "number",
+    "lon": "number",
+    "note": "string",
+    "utc_offset": "integer"
+  },
+  "jyotish": {
+    "antar_dasha": {
+      "from": "string",
+      "lord": "string",
+      "to": "string"
+    },
+    "ayanamsa": "number",
+    "conventions": "string",
+    "dasha_as_of": "string",
+    "dasha_as_of_utc": "string",
+    "dasha_timeline": [
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "number"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      }
+    ],
+    "grahas": [
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "null",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "null",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "null",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "null",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      }
+    ],
+    "house_lords": [
+      {
+        "house": "integer",
+        "lord": "string",
+        "rashi": "string"
+      }
+    ],
+    "input": {
+      "birth_local": "string"
+    },
+    "lagna": {
+      "degree": "number",
+      "rashi": "string",
+      "rashi_sanskrit": "string"
+    },
+    "maha_dasha": {
+      "from": "string",
+      "lord": "string",
+      "to": "string"
+    },
+    "moon_nakshatra": {
+      "lord": "string",
+      "nakshatra": "string",
+      "pada": "integer"
+    },
+    "navamsa": {
+      "lagna_lord": "string",
+      "lagna_rashi": "string",
+      "lagna_sanskrit": "string",
+      "note": "string"
+    },
+    "note": "string",
+    "system": "string",
+    "tropical": {
+      "ascendant": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      },
+      "moon": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      },
+      "note": "string",
+      "shift_deg": "number",
+      "sun": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      }
+    },
+    "yogas": []
+  },
+  "jyotish:outside": {
+    "antar_dasha": "null",
+    "ayanamsa": "number",
+    "conventions": "string",
+    "dasha_as_of": "string",
+    "dasha_as_of_utc": "string",
+    "dasha_timeline": [
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "number"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      },
+      {
+        "from": "string",
+        "lord": "string",
+        "to": "string",
+        "years": "integer"
+      }
+    ],
+    "grahas": [
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "string",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "string",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "null",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "null",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      },
+      {
+        "d9_dignity": "null",
+        "d9_house": "integer",
+        "d9_rashi": "string",
+        "d9_rashi_sanskrit": "string",
+        "dignity": "null",
+        "graha": "string",
+        "house": "integer",
+        "lon": "number",
+        "nakshatra": "string",
+        "nakshatra_lord": "string",
+        "pada": "integer",
+        "rashi": "string",
+        "rashi_sanskrit": "string",
+        "retrograde": "boolean",
+        "vargottama": "boolean"
+      }
+    ],
+    "house_lords": [
+      {
+        "house": "integer",
+        "lord": "string",
+        "rashi": "string"
+      }
+    ],
+    "input": {
+      "birth_local": "string"
+    },
+    "lagna": {
+      "degree": "number",
+      "rashi": "string",
+      "rashi_sanskrit": "string"
+    },
+    "maha_dasha": "null",
+    "moon_nakshatra": {
+      "lord": "string",
+      "nakshatra": "string",
+      "pada": "integer"
+    },
+    "navamsa": {
+      "lagna_lord": "string",
+      "lagna_rashi": "string",
+      "lagna_sanskrit": "string",
+      "note": "string"
+    },
+    "note": "string",
+    "system": "string",
+    "tropical": {
+      "ascendant": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      },
+      "moon": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      },
+      "note": "string",
+      "shift_deg": "number",
+      "sun": {
+        "degree_in_sign": "number",
+        "lon": "number",
+        "near_cusp": "boolean",
+        "sign": "string"
+      }
+    },
+    "yogas": []
+  },
+  "matrix": {
+    "central_arcana": {
+      "arcana": "integer",
+      "keywords": "string",
+      "name": "string"
+    },
+    "core_points": {
+      "Главный аркан (сумма Д+М+Г)": {
+        "arcana": "integer",
+        "keywords": "string",
+        "name": "string"
+      },
+      "Год/духовная задача": {
+        "arcana": "integer",
+        "keywords": "string",
+        "name": "string"
+      },
+      "Личность (день рождения)": {
+        "arcana": "integer",
+        "keywords": "string",
+        "name": "string"
+      },
+      "Центр (зона комфорта/суть)": {
+        "arcana": "integer",
+        "keywords": "string",
+        "name": "string"
+      },
+      "Энергия рода/месяц": {
+        "arcana": "integer",
+        "keywords": "string",
+        "name": "string"
+      }
+    },
+    "honesty_note": "string",
+    "input": {
+      "birth": "string"
+    },
+    "limitations": "string",
+    "method": "string",
+    "system": "string"
+  },
+  "meihua": {
+    "ben_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "bian_gua": {
+      "changed_trigram": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "relation_to_ti": "string",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "conventions": {
+      "hexagram_numbering": "string",
+      "hu_gua": "string",
+      "minutes_mode": "boolean",
+      "season": "string",
+      "trigram_numbering": "string",
+      "zong_gua": "string"
+    },
+    "cuo_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "guaqi": "null",
+    "hu_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "lower_relation_to_ti": "string",
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "upper_relation_to_ti": "string"
+    },
+    "input": {
+      "formula": "string",
+      "method": "string",
+      "numbers": [
+        "integer"
+      ]
+    },
+    "moving_line": "integer",
+    "system": "string",
+    "ti_yong": {
+      "relation": "string",
+      "relation_text": "string",
+      "ti": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "side": "string",
+        "symbol": "string"
+      },
+      "verdict": "string",
+      "yong": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "side": "string",
+        "symbol": "string"
+      }
+    },
+    "zong_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    }
+  },
+  "meihua:time": {
+    "ben_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "bian_gua": {
+      "changed_trigram": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "relation_to_ti": "string",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "conventions": {
+      "hexagram_numbering": "string",
+      "hu_gua": "string",
+      "minutes_mode": "boolean",
+      "season": "string",
+      "trigram_numbering": "string",
+      "zong_gua": "string"
+    },
+    "cuo_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      }
+    },
+    "guaqi": {
+      "month": "integer",
+      "note": "string",
+      "season_element": "string",
+      "state": "string",
+      "text": "string"
+    },
+    "hu_gua": {
+      "lines": [
+        "integer"
+      ],
+      "lower": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "lower_relation_to_ti": "string",
+      "meaning": "string",
+      "name": "string",
+      "name_ru": "string",
+      "number": "integer",
+      "upper": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "symbol": "string"
+      },
+      "upper_relation_to_ti": "string"
+    },
+    "input": {
+      "formula": "string",
+      "lunar": {
+        "day": "integer",
+        "hour_branch": "string",
+        "hour_branch_no": "integer",
+        "leap_month": "boolean",
+        "month": "integer",
+        "year": "integer",
+        "year_branch": "string",
+        "year_branch_no": "integer"
+      },
+      "method": "string",
+      "minutes_mode": "boolean",
+      "solar": "string",
+      "sums": {
+        "full": "integer",
+        "moving": "integer",
+        "upper": "integer"
+      }
+    },
+    "moving_line": "integer",
+    "system": "string",
+    "ti_yong": {
+      "relation": "string",
+      "relation_text": "string",
+      "ti": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "side": "string",
+        "symbol": "string"
+      },
+      "verdict": "string",
+      "yong": {
+        "element": "string",
+        "index": "integer",
+        "name": "string",
+        "name_ru": "string",
+        "side": "string",
+        "symbol": "string"
+      }
+    },
+    "zong_gua": "null"
+  },
+  "qimen": {
+    "input": {
+      "date": "string",
+      "time": "string",
+      "utc_offset": "number"
+    },
+    "meta": {
+      "boundary_warnings": [],
+      "chaojie": "null",
+      "conventions": {
+        "method": "string",
+        "oracle": "string",
+        "plates": "string",
+        "spirits_naming": "string",
+        "zhongfu": "string"
+      },
+      "day": "string",
+      "dun": "string",
+      "duty_gate": "string",
+      "duty_star": "string",
+      "hour": "string",
+      "ju": "integer",
+      "ju_term": "string",
+      "term": "string",
+      "xun": "string",
+      "yang": "boolean",
+      "yuan": "string"
+    },
+    "palaces": {
+      "1": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "2": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "3": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "4": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "5": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "6": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "7": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "8": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "9": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      }
+    }
+  },
+  "qimen:zhirun": {
+    "input": {
+      "date": "string",
+      "time": "string",
+      "utc_offset": "number"
+    },
+    "meta": {
+      "boundary_warnings": [],
+      "chaojie": {
+        "days": "integer",
+        "ju_term": "string",
+        "run_block": "boolean",
+        "status": "string"
+      },
+      "conventions": {
+        "method": "string",
+        "oracle": "string",
+        "plates": "string",
+        "spirits_naming": "string",
+        "zhongfu": "string"
+      },
+      "day": "string",
+      "dun": "string",
+      "duty_gate": "string",
+      "duty_star": "string",
+      "hour": "string",
+      "ju": "integer",
+      "ju_term": "string",
+      "term": "string",
+      "xun": "string",
+      "yang": "boolean",
+      "yuan": "string"
+    },
+    "palaces": {
+      "1": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "2": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "3": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "4": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "5": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "6": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "7": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "8": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      },
+      "9": {
+        "dir": "string",
+        "earth": "string",
+        "gate": "string",
+        "heaven": "string",
+        "spirit": "string",
+        "star": "string",
+        "trigram": "string"
+      }
+    }
+  },
+  "retro_signals": {
+    "conventions": {
+      "annual_years": "string",
+      "bazi": {
+        "hidden_stem_weights": "string",
+        "late_zi_day": "string",
+        "late_zi_hour_stem": "string",
+        "month_change": "string",
+        "shensha_base": "string",
+        "switches": {
+          "--late-zi-hour-stem": "string",
+          "--shensha-base": "string",
+          "--tianyi": "string",
+          "--yangren-yin": "string"
+        },
+        "tianyi_version": "string",
+        "yangren_yin_stems": "string",
+        "year_change": "string",
+        "yongshen": "string"
+      },
+      "dasha_dates": "string",
+      "jyotish": "string",
+      "luck_dates": "string",
+      "sorting": "string"
+    },
+    "honesty_note": "string",
+    "input": {
+      "annual_years": {
+        "from": "integer",
+        "to_exclusive": "integer"
+      },
+      "as_of": "string",
+      "dasha_coverage": {
+        "from": "string",
+        "to_exclusive": "string"
+      },
+      "period_window_from": "string",
+      "restrictions": [
+        "string"
+      ],
+      "utc_offset": "integer",
+      "window_from": "string",
+      "window_to_exclusive": "string",
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "lichun_utc": "string",
+        "rule": "string"
+      },
+      "years": "integer"
+    },
+    "not_computed": [
+      "string"
+    ],
+    "signals": [
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "pair": [
+              "string"
+            ],
+            "pillar": "string",
+            "stem_index": "integer",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer",
+            "ten_gods[3].name": "string",
+            "ten_gods[3].weight": "number"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "pillar": "string",
+            "stem_index": "integer",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "pair": [
+              "string"
+            ],
+            "pillar": "string",
+            "stem_index": "integer",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer",
+            "ten_gods[0].name": "string",
+            "ten_gods[0].weight": "number"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "approximate_date": "string"
+          },
+          "fields": {
+            "input.date": "string",
+            "luck_pillars.pillars[2].age_start": "number",
+            "luck_pillars.pillars[2].name": "string"
+          },
+          "rule": "string"
+        },
+        "date": "string",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "clash_branch_index": "integer",
+            "pillar": "string",
+            "stem_index": "integer",
+            "target": "string",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer",
+            "pillars.day.branch.index": "integer",
+            "pillars.day.branch.name": "string"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "clash_branch_index": "integer",
+            "pillar": "string",
+            "stem_index": "integer",
+            "target": "string",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer",
+            "pillars.month.branch.index": "integer",
+            "pillars.month.branch.name": "string"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      },
+      {
+        "basis": {
+          "computed": {
+            "branch_index": "integer",
+            "pair": [
+              "string"
+            ],
+            "pillar": "string",
+            "stem_index": "integer",
+            "ten_god": "string",
+            "year": "integer"
+          },
+          "fields": {
+            "day_master.index": "integer",
+            "ten_gods[3].name": "string",
+            "ten_gods[3].weight": "number"
+          },
+          "rule": "string"
+        },
+        "date": "null",
+        "id": "string",
+        "kind": "string",
+        "precision": "string",
+        "question_ru": "string",
+        "system": "string",
+        "window": {
+          "from": "string",
+          "to": "string"
+        },
+        "year": "integer"
+      }
+    ],
+    "source_note": "string"
+  },
+  "tibetan": {
+    "alt_if_before_losar": "null",
+    "confidence": "string",
+    "forces": {
+      "Вангтанг (личная сила)": {
+        "basis": "string",
+        "confidence": "string",
+        "element": "string"
+      },
+      "Ла (душа/защита)": {
+        "basis": "string",
+        "confidence": "string",
+        "element": "string"
+      },
+      "Лунгта (конь ветра)": {
+        "basis": "string",
+        "confidence": "string",
+        "element": "string"
+      },
+      "Лю (тело/здоровье)": {
+        "basis": "string",
+        "confidence": "string",
+        "element": "string"
+      },
+      "Срог (жизненная сила)": {
+        "basis": "string",
+        "confidence": "string",
+        "element": "string"
+      }
+    },
+    "forces_explained": {
+      "Вангтанг (личная сила)": "string",
+      "Ла (душа/защита)": "string",
+      "Лунгта (конь ветра)": "string",
+      "Лю (тело/здоровье)": "string",
+      "Срог (жизненная сила)": "string"
+    },
+    "forces_year_relation": {
+      "relations": {
+        "Вангтанг (личная сила)": {
+          "force_element": "string",
+          "reading": "string",
+          "relation": "string"
+        },
+        "Ла (душа/защита)": {
+          "force_element": "string",
+          "reading": "string",
+          "relation": "string"
+        },
+        "Лунгта (конь ветра)": {
+          "force_element": "string",
+          "reading": "string",
+          "relation": "string"
+        },
+        "Лю (тело/здоровье)": {
+          "force_element": "string",
+          "reading": "string",
+          "relation": "string"
+        },
+        "Срог (жизненная сила)": {
+          "force_element": "string",
+          "reading": "string",
+          "relation": "string"
+        }
+      },
+      "year": "integer",
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "losar": "string",
+        "rule": "string"
+      },
+      "year_element": "string",
+      "year_sign": "string"
+    },
+    "honesty_note": "string",
+    "input": {
+      "birth": "string"
+    },
+    "losar": {
+      "bazi_divergence": "null",
+      "birth_relative": "string",
+      "date": "string",
+      "date_confidence": "string",
+      "note": "string",
+      "tradition": "string",
+      "tsurphu_date": "null",
+      "year_used": "integer"
+    },
+    "losar_warning": "null",
+    "mewa": {
+      "alt_if_before_losar": "null",
+      "color": "string",
+      "confidence": "string",
+      "element": "string",
+      "meaning": {
+        "disagreements": "string",
+        "note": "string",
+        "themes": [
+          "string"
+        ]
+      },
+      "note": "string",
+      "number": "integer"
+    },
+    "not_computed": {
+      "Натальная Паркха": "string",
+      "Прочие «тёмные» годы (нанг/чи-каг, ши-шей, гу-мик, дур-миг, мева-гу-мик, «чёрный год»)": "string"
+    },
+    "obstacle_year": {
+      "forecast_year": "integer",
+      "info": "string",
+      "status": {
+        "confidence": "string",
+        "reading": "string",
+        "type": "string"
+      },
+      "year_boundary": {
+        "as_of": "string",
+        "basis": "string",
+        "losar": "string",
+        "rule": "string"
+      }
+    },
+    "parkha": {
+      "frame": {
+        "Гин (гора)": "string",
+        "Да (железо)": "string",
+        "Зин (дерево)": "string",
+        "Зон (ветер)": "string",
+        "Кам (вода)": "string",
+        "Кен (небо)": "string",
+        "Кён (земля)": "string",
+        "Ли (огонь)": "string"
+      },
+      "natal_value": "null",
+      "withheld_reason": "string"
+    },
+    "system": "string",
+    "year_sign": {
+      "animal": "string",
+      "animal_fixed_element": "string",
+      "animal_quality": "string",
+      "element_quality": "string",
+      "full": "string",
+      "year": "integer",
+      "year_element": "string"
+    }
+  },
+  "time_window": {
+    "conventions": {
+      "bazi": {
+        "hidden_stem_weights": "string",
+        "late_zi_day": "string",
+        "late_zi_hour_stem": "string",
+        "month_change": "string",
+        "shensha_base": "string",
+        "switches": {
+          "--late-zi-hour-stem": "string",
+          "--shensha-base": "string",
+          "--tianyi": "string",
+          "--yangren-yin": "string"
+        },
+        "tianyi_version": "string",
+        "yangren_yin_stems": "string",
+        "year_change": "string",
+        "yongshen": "string"
+      },
+      "hd": "string",
+      "jyotish": "string"
+    },
+    "honesty_note": "string",
+    "input": {
+      "date": "string",
+      "latitude": "number",
+      "longitude": "number",
+      "span_minutes": "integer",
+      "time": "string",
+      "utc_offset": "integer"
+    },
+    "items": [
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": "null",
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": "null",
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": {
+          "date": "string",
+          "minutes": "integer",
+          "value": "string",
+          "wall_time": "string"
+        },
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": {
+          "date": "string",
+          "minutes": "integer",
+          "value": "string",
+          "wall_time": "string"
+        },
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": "null",
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": {
+          "date": "string",
+          "minutes": "integer",
+          "value": "string",
+          "wall_time": "string"
+        },
+        "key": "string",
+        "label_ru": "string",
+        "later": {
+          "date": "string",
+          "minutes": "integer",
+          "value": "string",
+          "wall_time": "string"
+        },
+        "system": "string",
+        "value": "string"
+      },
+      {
+        "earlier": "null",
+        "key": "string",
+        "label_ru": "string",
+        "later": "null",
+        "system": "string",
+        "value": "string"
+      }
+    ],
+    "precision_minutes": "integer",
+    "stable_window": {
+      "from": "string",
+      "from_date": "string",
+      "limited_by_after": [
+        "string"
+      ],
+      "limited_by_before": [
+        "string"
+      ],
+      "minutes_after": "integer",
+      "minutes_before": "integer",
+      "to": "string",
+      "to_date": "string"
+    },
+    "stable_window_core": {
+      "from": "string",
+      "from_date": "string",
+      "limited_by_after": [
+        "string"
+      ],
+      "limited_by_before": [
+        "string"
+      ],
+      "minutes_after": "integer",
+      "minutes_before": "integer",
+      "to": "string",
+      "to_date": "string"
+    },
+    "summary_ru": "string"
+  },
+  "web_bazi": {
+    "caveats": [
+      {
+        "severity": "string",
+        "text": "string",
+        "topic": "string"
+      }
+    ],
+    "chart": {
+      "bazi_month_branch": "string",
+      "bazi_month_number": "integer",
+      "bazi_year": "integer",
+      "boundary_warnings": [
+        {
+          "detail": "string",
+          "pillar": "string",
+          "severity": "string"
+        }
+      ],
+      "conventions": {
+        "hidden_stem_weights": "string",
+        "late_zi_day": "string",
+        "late_zi_hour_stem": "string",
+        "month_change": "string",
+        "shensha_base": "string",
+        "switches": {
+          "--late-zi-hour-stem": "string",
+          "--shensha-base": "string",
+          "--tianyi": "string",
+          "--yangren-yin": "string"
+        },
+        "tianyi_version": "string",
+        "yangren_yin_stems": "string",
+        "year_change": "string",
+        "yongshen": "string"
+      },
+      "current_year": {
+        "branch": {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string",
+              "ten_god": "string",
+              "ten_god_ru": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        },
+        "clashes_natal": "boolean",
+        "pillar": "string",
+        "stem": {
+          "element": "string",
+          "element_index": "integer",
+          "index": "integer",
+          "name": "string",
+          "polarity": "string"
+        },
+        "ten_god": "string",
+        "ten_god_ru": "string",
+        "year": "integer",
+        "year_boundary": {
+          "as_of": "string",
+          "basis": "string",
+          "lichun_utc": "string",
+          "rule": "string"
+        }
+      },
+      "day_master": {
+        "element": "string",
+        "element_index": "integer",
+        "index": "integer",
+        "name": "string",
+        "polarity": "string"
+      },
+      "day_pillar": {
+        "name": "string",
+        "nayin": "string",
+        "sexagenary_position": "integer"
+      },
+      "dynamic_interactions": {
+        "age": "integer",
+        "age_exact": "number",
+        "as_of_year": "integer",
+        "luck": {
+          "age_end": "number",
+          "age_start": "number",
+          "branch": "string",
+          "pillar": "string",
+          "vs_natal": [
+            "string"
+          ]
+        },
+        "year": {
+          "branch": "string",
+          "pillar": "string",
+          "vs_natal": [
+            "string"
+          ]
+        },
+        "year_boundary": {
+          "as_of": "string",
+          "basis": "string",
+          "lichun_utc": "string",
+          "rule": "string"
+        },
+        "year_vs_luck": []
+      },
+      "element_balance": {
+        "Вода": {
+          "index": "integer",
+          "percent": "number",
+          "weight": "number"
+        },
+        "Дерево": {
+          "index": "integer",
+          "percent": "number",
+          "weight": "number"
+        },
+        "Земля": {
+          "index": "integer",
+          "percent": "number",
+          "weight": "number"
+        },
+        "Металл": {
+          "index": "integer",
+          "percent": "number",
+          "weight": "number"
+        },
+        "Огонь": {
+          "index": "integer",
+          "percent": "number",
+          "weight": "number"
+        }
+      },
+      "geju": {
+        "basis": {
+          "how": "string",
+          "month_branch": "string",
+          "stem": "string",
+          "ten_god": "string"
+        },
+        "comparison": {
+          "text": "string",
+          "verdict": "string",
+          "yongshen_strength_school": [
+            "string"
+          ]
+        },
+        "favourable": {
+          "element_idx": [
+            "integer"
+          ],
+          "elements": [
+            "string"
+          ],
+          "ten_gods": [
+            "string"
+          ]
+        },
+        "note": "null",
+        "present": {
+          "favourable": [
+            "string"
+          ],
+          "unfavourable": []
+        },
+        "rule_note": "string",
+        "source": "string",
+        "special_candidates": [],
+        "status": "string",
+        "structure": "string",
+        "unfavourable": {
+          "element_idx": [
+            "integer"
+          ],
+          "elements": [
+            "string"
+          ],
+          "ten_gods": [
+            "string"
+          ]
+        },
+        "use": "string"
+      },
+      "hongluan": {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      },
+      "input": {
+        "city": "string",
+        "date": "string",
+        "gender": "string",
+        "solar_date": "string",
+        "solar_day_shift": "integer",
+        "time": "string",
+        "time_note": "string",
+        "tz_note": "string",
+        "utc_offset": "integer",
+        "wall_time": "string"
+      },
+      "interactions": [
+        "string"
+      ],
+      "jishen": [
+        {
+          "element": "string",
+          "index": "integer"
+        }
+      ],
+      "kong_wang": [
+        {
+          "animal": "string",
+          "element": "string",
+          "element_index": "integer",
+          "hidden_stems": [
+            {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string"
+            }
+          ],
+          "index": "integer",
+          "name": "string"
+        }
+      ],
+      "kong_wang_active": [],
+      "luck_pillars": {
+        "direction": "string",
+        "pillars": [
+          {
+            "age_end": "number",
+            "age_start": "number",
+            "branch": {
+              "animal": "string",
+              "element": "string",
+              "element_index": "integer",
+              "hidden_stems": [
+                {
+                  "element": "string",
+                  "element_index": "integer",
+                  "index": "integer",
+                  "name": "string",
+                  "polarity": "string",
+                  "ten_god": "string",
+                  "ten_god_ru": "string"
+                }
+              ],
+              "index": "integer",
+              "name": "string"
+            },
+            "name": "string",
+            "stem": {
+              "element": "string",
+              "element_index": "integer",
+              "index": "integer",
+              "name": "string",
+              "polarity": "string"
+            },
+            "ten_god": "string",
+            "ten_god_ru": "string"
+          }
+        ],
+        "start_age": "number"
+      },
+      "pillars": {
+        "day": {
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "label": "string",
+          "name": "string",
+          "nayin": "string",
+          "nayin_element": "string",
+          "sexagenary_position": "integer",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        },
+        "hour": {
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "label": "string",
+          "name": "string",
+          "nayin": "string",
+          "nayin_element": "string",
+          "sexagenary_position": "integer",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        },
+        "month": {
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "label": "string",
+          "name": "string",
+          "nayin": "string",
+          "nayin_element": "string",
+          "sexagenary_position": "integer",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        },
+        "year": {
+          "branch": {
+            "animal": "string",
+            "element": "string",
+            "element_index": "integer",
+            "hidden_stems": [
+              {
+                "element": "string",
+                "element_index": "integer",
+                "index": "integer",
+                "name": "string",
+                "polarity": "string",
+                "ten_god": "string",
+                "ten_god_ru": "string"
+              }
+            ],
+            "index": "integer",
+            "name": "string"
+          },
+          "label": "string",
+          "name": "string",
+          "nayin": "string",
+          "nayin_element": "string",
+          "sexagenary_position": "integer",
+          "stem": {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          },
+          "ten_god": "string",
+          "ten_god_ru": "string"
+        }
+      },
+      "shensha": [
+        {
+          "branch": "string",
+          "name": "string",
+          "name_ru": "string"
+        }
+      ],
+      "strength": {
+        "borderline": "boolean",
+        "label": "string",
+        "score": "integer",
+        "support_share": "number"
+      },
+      "ten_gods": [
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "integer"
+        },
+        {
+          "name": "string",
+          "name_ru": "string",
+          "weight": "number"
+        }
+      ],
+      "tianxi": {
+        "animal": "string",
+        "element": "string",
+        "element_index": "integer",
+        "hidden_stems": [
+          {
+            "element": "string",
+            "element_index": "integer",
+            "index": "integer",
+            "name": "string",
+            "polarity": "string"
+          }
+        ],
+        "index": "integer",
+        "name": "string"
+      },
+      "tiaohou": {
+        "aligns_with_yongshen": "boolean",
+        "auxiliary": {
+          "element": "string",
+          "element_index": "integer",
+          "stem": "string",
+          "stem_index": "integer"
+        },
+        "primary": {
+          "element": "string",
+          "element_index": "integer",
+          "stem": "string",
+          "stem_index": "integer"
+        }
+      },
+      "yongshen": [
+        {
+          "element": "string",
+          "index": "integer",
+          "source": "string"
+        }
+      ],
+      "yongshen_alt": [
+        {
+          "element": "string",
+          "index": "integer"
+        }
+      ],
+      "yongshen_basis": "string",
+      "yongshen_borderline": "boolean"
+    },
+    "filename": "string",
+    "parts": [
+      {
+        "charts_html": "string",
+        "charts_md": "string",
+        "default": "boolean",
+        "hint": "string",
+        "html": "string",
+        "id": "string",
+        "locked": "boolean",
+        "md": "string",
+        "title": "string"
+      }
+    ]
+  },
+  "web_meta": {
+    "cities": [
+      "string"
+    ],
+    "sections": [
+      {
+        "default": "boolean",
+        "has_charts": "boolean",
+        "hint": "string",
+        "id": "string",
+        "locked": "boolean",
+        "title": "string"
+      }
+    ],
+    "today": "string",
+    "years": [
+      "integer"
+    ]
+  },
+  "ziwei": {
+    "conventions": {
+      "geng_year_sihua": "string",
+      "late_zi": "string",
+      "leap_month": "string",
+      "not_computed": "string",
+      "oracles": "string",
+      "solar_time": "string",
+      "year_boundary": "string"
+    },
+    "input": {
+      "hour": "integer",
+      "lunar_day": "integer",
+      "lunar_month": "integer",
+      "lunar_year": "integer",
+      "source": {
+        "calendar": "string"
+      }
+    },
+    "ju": {
+      "name": "string",
+      "number": "integer"
+    },
+    "ming_gong": {
+      "branch": "string",
+      "index": "integer"
+    },
+    "palaces": {
+      "0": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "string",
+            "type": "string"
+          },
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "1": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "string",
+            "type": "string"
+          },
+          {
+            "name": "string",
+            "transformation": "string",
+            "type": "string"
+          },
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "10": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "11": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "string",
+            "type": "string"
+          },
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "2": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "3": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "4": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "5": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "6": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "7": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "8": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      },
+      "9": {
+        "branch": "string",
+        "name": "string",
+        "name_ru": "string",
+        "stars": [
+          {
+            "name": "string",
+            "transformation": "null",
+            "type": "string"
+          }
+        ],
+        "stem": "string"
+      }
+    },
+    "raw": {
+      "aux_stars": {
+        "右弼": "integer",
+        "天钺": "integer",
+        "天魁": "integer",
+        "左辅": "integer",
+        "擎羊": "integer",
+        "文昌": "integer",
+        "文曲": "integer",
+        "禄存": "integer",
+        "陀罗": "integer"
+      },
+      "gender": "string",
+      "ju": "integer",
+      "ju_name": "string",
+      "main_stars": {
+        "七杀": "integer",
+        "天同": "integer",
+        "天府": "integer",
+        "天机": "integer",
+        "天梁": "integer",
+        "天相": "integer",
+        "太阳": "integer",
+        "太阴": "integer",
+        "巨门": "integer",
+        "廉贞": "integer",
+        "武曲": "integer",
+        "破军": "integer",
+        "紫微": "integer",
+        "贪狼": "integer"
+      },
+      "ming_gong": "integer",
+      "palace_stems": {
+        "0": "integer",
+        "1": "integer",
+        "10": "integer",
+        "11": "integer",
+        "2": "integer",
+        "3": "integer",
+        "4": "integer",
+        "5": "integer",
+        "6": "integer",
+        "7": "integer",
+        "8": "integer",
+        "9": "integer"
+      },
+      "palaces": {
+        "0": [
+          "string"
+        ],
+        "1": [
+          "string"
+        ],
+        "10": [
+          "string"
+        ],
+        "11": [
+          "string"
+        ],
+        "2": [
+          "string"
+        ],
+        "3": [
+          "string"
+        ],
+        "4": [
+          "string"
+        ],
+        "5": [
+          "string"
+        ],
+        "6": [
+          "string"
+        ],
+        "7": [
+          "string"
+        ],
+        "8": [
+          "string"
+        ],
+        "9": [
+          "string"
+        ]
+      },
+      "shen_gong": "integer",
+      "sihua": {
+        "天同": "string",
+        "太阳": "string",
+        "太阴": "string",
+        "武曲": "string"
+      },
+      "year_branch": "integer",
+      "year_stem": "integer",
+      "zi_wei": "integer"
+    },
+    "shen_gong": {
+      "branch": "string",
+      "index": "integer"
+    },
+    "sihua": [
+      {
+        "star": "string",
+        "transformation": "string"
+      }
+    ],
+    "year_pillar": "string",
+    "zi_wei": {
+      "branch": "string",
+      "index": "integer"
+    }
+  }
+}

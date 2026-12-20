@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 from cli_errors import InputError, parser
+from json_contract import SchemaError, check_header
 
 
 @parser
@@ -66,7 +67,11 @@ def birth_utc(day, clock, args):
 def match_birth(bazi, **cards):
     """Сверить CLI-карты одного человека по настенной минуте и смещению UTC."""
     def inputs(chart, name):
-        if not isinstance(chart, dict) or "error" in chart or not isinstance(chart.get("input"), dict):
+        try:
+            check_header(chart, name)
+        except SchemaError as exc:
+            raise InputError(str(exc)) from exc
+        if "error" in chart or not isinstance(chart.get("input"), dict):
             raise InputError(f"{name}: нужна карта с блоком input")
         return chart["input"]
 

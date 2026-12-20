@@ -236,11 +236,11 @@ def _cli():
     if sys.argv[1:] == ["--test"]:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 4:
-        import json
+        from json_contract import emit
         dt_utc, tz = birth_utc(sys.argv[1], sys.argv[2], sys.argv[3:])
         prof = build_profile(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{format_offset(tz)}"})
         if "--json" in sys.argv:
-            print(json.dumps(prof, ensure_ascii=False, indent=2))
+            emit("gene_keys", prof)
         else:
             print("ГОЛОГРАММА (Hologenetic Profile)\n")
             for seq in ("Активация", "Венера", "Жемчужина"):

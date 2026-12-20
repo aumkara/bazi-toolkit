@@ -27,6 +27,7 @@ from datetime import date, timedelta
 DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, DIR)
 import infographics as ig  # noqa: E402  (только stdlib; SVG строится из того же JSON)
+from json_contract import check_header
 
 PILLAR_ORDER = ["hour", "day", "month", "year"]
 PILLAR_HEAD = {"hour": "Час (时)", "day": "День (日)", "month": "Месяц (月)", "year": "Год (年)"}
@@ -406,7 +407,8 @@ def _archetype(d):
     pos = dp["sexagenary_position"]
     o = [f"## Архетип столпа дня — {dp['name']}", ""]
     try:
-        lines = open(os.path.join(DIR, "60_pillars.md"), encoding="utf-8").read().split("\n")
+        with open(os.path.join(DIR, "60_pillars.md"), encoding="utf-8") as file:
+            lines = file.read().split("\n")
     except OSError:
         return "\n".join(o + ["Справочник `60_pillars.md` не найден рядом с калькулятором."])
     start = next((n for n, ln in enumerate(lines) if ln.startswith(f"**{pos}. ")), None)
@@ -498,7 +500,8 @@ def _charts_md(d, fns):
 
 def build_parts(d):
     """Все разделы отчёта по карте: [{id, title, hint, default, locked, md, charts_md}]."""
-    if not isinstance(d, dict) or "pillars" not in d or "input" not in d:
+    check_header(d, "bazi")  # в разделе исходного JSON сохраняем заголовок
+    if "pillars" not in d or "input" not in d:
         raise ValueError("это не вывод bazi.py --json: нет полей input/pillars")
     parts = []
     for sid, title, default, locked, builder, charts, hint in SECTIONS:
@@ -640,7 +643,11 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     try:
-        d = json.load(sys.stdin if args[0] == "-" else open(args[0], encoding="utf-8"))
+        if args[0] == "-":
+            d = json.load(sys.stdin)
+        else:
+            with open(args[0], encoding="utf-8") as file:
+                d = json.load(file)
         parts = build_parts(d)
     except (OSError, ValueError) as e:
         sys.stderr.write(f"ОШИБКА: {e}\n")

@@ -23,6 +23,7 @@ import sys
 from typing import Any, Literal, get_args
 from chart_input import checked_offset, format_offset, parse_clock, parse_date
 from cli_errors import InputError
+from json_contract import SchemaError, check_header, versioned
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -45,6 +46,12 @@ def _run(script: str, args: list[str]) -> dict[str, Any]:
         data = json.loads(p.stdout) if p.stdout.strip() else None
     except json.JSONDecodeError:
         data = None
+    if isinstance(data, dict):
+        expected = "cli_error" if p.returncode else script.removesuffix(".py")
+        try:
+            check_header(data, expected, allow_legacy=False)
+        except SchemaError as exc:
+            return {"error": str(exc), "kind": "internal", "script": script}
     if p.returncode != 0:
         # калькуляторы сообщают об ошибке по контракту cli_errors: конверт {"error": {kind, message}} + код 2/1
         env = data.get("error") if isinstance(data, dict) else None
@@ -119,7 +126,7 @@ def historical_utc_offset(city: str, date: str, time: str | None = None,
         lat, lon = resolve(city)
     except (ValueError, LookupError, OverflowError, InputError) as exc:
         return {"error": str(exc), "kind": "input"}
-    return {"city": city, "utc_offset": off, "note": note, "lat": lat, "lon": lon}
+    return versioned("historical_utc_offset", {"city": city, "utc_offset": off, "note": note, "lat": lat, "lon": lon})
 
 
 def _place(city, date, time, lat, lon, utc_offset):
@@ -360,8 +367,10 @@ def _selftest_protocol() -> bool:
                 chk(not r.is_error and (r.structured_content or {}).get(field, {}).get("gender") == "женский",
                     f"MCP {name}: явный gender=Ж дошёл до карты")
             r = await client.call_tool("bazi_chart", {"date": "1990-05-15", "time": "14:30", "gender": "М", "city": "Москва"})
-            chk(not r.is_error and (r.structured_content or {}).get("pillars", {}).get("day", {}).get("name") == "庚辰",
-                "MCP bazi_chart → structuredContent со столпом дня 庚辰, isError=false")
+            chart = r.structured_content or {}
+            chk(not r.is_error and chart.get("schema") == "bazi" and chart.get("schema_version") == 1
+                and chart.get("pillars", {}).get("day", {}).get("name") == "庚辰",
+                "MCP bazi_chart → structuredContent bazi v1 со столпом дня 庚辰, isError=false")
             r = await client.call_tool("bazi_chart", {"date": "1990-05-15", "time": "14:30", "gender": "М"})
             chk(r.is_error and "city" in r.content[0].text, f"MCP bazi_chart без пояса → isError=true: {r.content[0].text[:50]}")
             r = await client.call_tool("bazi_chart", {"date": "1990-05-15", "time": "14:30", "gender": "М", "city": "Нетакого"})
@@ -375,8 +384,10 @@ def _selftest_protocol() -> bool:
         async with Client(StdioServerParameters(command=PY, args=[os.path.abspath(__file__)], cwd=DIR)) as client:
             tools = (await client.list_tools()).tools
             r = await client.call_tool("historical_utc_offset", {"city": "Москва", "date": "1990-05-15"})
-            chk(len(tools) == len(TOOLS) and not r.is_error and (r.structured_content or {}).get("utc_offset") == 4,
-                f"MCP по stdio (отдельный процесс): {len(tools)} инструментов, historical_utc_offset → UTC+4")
+            result = r.structured_content or {}
+            chk(len(tools) == len(TOOLS) and not r.is_error and result.get("utc_offset") == 4
+                and result.get("schema") == "historical_utc_offset" and result.get("schema_version") == 1,
+                f"MCP по stdio (отдельный процесс): {len(tools)} инструментов, historical_utc_offset v1 → UTC+4")
 
     anyio.run(go)
     return ok

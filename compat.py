@@ -35,6 +35,7 @@ compat.py — совместимость двух карт по ТРЁМ нез�
 import sys
 import json
 import cli_errors
+from json_contract import emit
 from chart_input import match_birth
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -1261,7 +1262,7 @@ def main(argv):
             raise cli_errors.InputError(f"не удалось прочесть JSON карты №{index + 1}") from exc
     result = compare(*loaded, rel_type=rel)
     if "--json" in argv:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        emit("compat", result)
     else:
         _print_human(result)
 

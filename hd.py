@@ -497,11 +497,11 @@ def _cli():
     if sys.argv[1:] == ["--test"]:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 4:
-        import json
+        from json_contract import emit
         dt_utc, tz = birth_utc(sys.argv[1], sys.argv[2], sys.argv[3:])
         ch = build_chart(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{format_offset(tz)}"})
         if "--json" in sys.argv:
-            print(json.dumps(ch, ensure_ascii=False, indent=2))
+            emit("hd", ch)
         else:
             print(f"Тип: {ch['type']}  |  Стратегия: {ch['strategy']}")
             print(f"Авторитет: {ch['authority']}")

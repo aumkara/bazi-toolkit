@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 from chart_input import format_offset
+from json_contract import SchemaError, payload
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -85,8 +86,11 @@ def load(folder, name):
     if not os.path.exists(p):
         return None
     with open(p, encoding="utf-8") as f:
-        value = json.load(f)
-    if not isinstance(value, dict) or not value or "error" in value:
+        try:
+            value = payload(json.load(f), name.removeprefix("_").removesuffix(".json"))
+        except SchemaError as exc:
+            raise RuntimeError(f"{name}: {exc}") from exc
+    if not value or "error" in value:
         raise RuntimeError(f"{name}: нужна непустая карта или результат без error")
     return value
 
@@ -117,7 +121,8 @@ def run_json(cmd):
     p = subprocess.run([PY] + cmd, capture_output=True, text=True, cwd=DIR, timeout=300)
     if p.returncode != 0:
         raise RuntimeError(f"{cmd[0]} exit {p.returncode}: {p.stderr.strip()[:200]}")
-    return json.loads(p.stdout)
+    # Окно и ретро сравниваются целиком. Новый заголовок сам по себе не меняет чтение.
+    return payload(json.loads(p.stdout), cmd[0].removesuffix(".py"), allow_legacy=False)
 
 
 def diff_paths(a, b, prefix="", out=None, limit=40):

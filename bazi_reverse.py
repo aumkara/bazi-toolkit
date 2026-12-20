@@ -14,13 +14,13 @@
     python3 bazi_reverse.py 庚午 辛巳 庚辰 [癸未] [--from 1900] [--to 2100] [UTC+8] [--json]
     python3 bazi_reverse.py --test
 """
-import json
 import sys
 from datetime import datetime, timedelta, timezone
 
 import cli_errors
 from bazi import STEMS, BRANCHES, year_pillar, month_pillar, day_pillar, hour_pillar, get_jie_terms
 from chart_input import checked_offset, parse_offset
+from json_contract import emit
 
 
 @cli_errors.parser
@@ -144,9 +144,10 @@ def main():
         print("нужно 3 или 4 столпа: год месяц день [час]", file=sys.stderr); return 2
     res, why = find_dates(*pillars[:3], pillars[3] if len(pillars) == 4 else None, y_from, y_to, tz_off)
     if json_mode:
-        print(json.dumps({"pillars": pillars, "range": [y_from, y_to], "utc_offset": tz_off, "matches": res, "reason": why,
-                          "conventions": {"late_zi": "23:xx — ствол часа от следующего дня (bazi.py)", "month_boundary": "точный момент 节"}},
-                         ensure_ascii=False, indent=2))
+        emit("bazi_reverse", {
+            "pillars": pillars, "range": [y_from, y_to], "utc_offset": tz_off, "matches": res, "reason": why,
+            "conventions": {"late_zi": "23:xx — ствол часа от следующего дня (bazi.py)", "month_boundary": "точный момент 节"},
+        })
     else:
         print(f"\n  {' '.join(pillars)}  ({y_from}–{y_to}, UTC{tz_off:+g})")
         if why: print(f"  нет совпадений: {why}")

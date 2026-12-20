@@ -875,7 +875,7 @@ def _cli():
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 2 and "-" in sys.argv[1] and not sys.argv[1].startswith("--"):
-        import json
+        from json_contract import emit
         y, m, d = map(int, sys.argv[1].split("-"))
         # прогнозный год: --year ГГГГ — явный ТИБЕТСКИЙ год (резолв не выполняется);
         # --as-of ГГГГ-ММ-ДД — дата, от которой год РЕЗОЛВИТСЯ границей Лосара (детерминированный
@@ -888,7 +888,7 @@ def _cli():
         prof = build_profile(date(y, m, d), {"birth": sys.argv[1]},
                              forecast_year=fyear, forecast_date=fdate)
         if "--json" in sys.argv:
-            print(json.dumps(prof, ensure_ascii=False, indent=2))
+            emit("tibetan", prof)
         else:
             ys = prof["year_sign"]; mw = prof["mewa"]
             print(f"Джунгци (тиб. byung rtsi) — {sys.argv[1]}  [уверенность СРЕДНЯЯ-ВЫСОКАЯ]")

@@ -28,6 +28,7 @@ import re
 import sys
 from chart_input import match_birth
 from cli_errors import InputError
+from json_contract import SchemaError, check_header
 
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
@@ -197,10 +198,12 @@ def _check_pair(mp, jp, fn, *, standalone=False, cards=None):
     label = f"{os.path.basename(mp)} ↔ {os.path.basename(jp)}"
     try:
         text = _read(mp)
+        schema = {check_bazi: "bazi", check_jyotish: "jyotish", check_hd: "hd"}[fn]
         data = json.loads(_read(jp))
+        check_header(data, schema)
         if not text.strip():
             return [f"{label}: пустое чтение"], 0
-        if not isinstance(data, dict) or "error" in data:
+        if "error" in data:
             return [f"{label}: нужен JSON карты без error"], 0
         if fn is check_bazi:
             required = [data["day_master"]["name"]]
@@ -232,6 +235,8 @@ def _check_pair(mp, jp, fn, *, standalone=False, cards=None):
         return [f"{label}: не удалось прочесть файлы как UTF-8"], 0
     except (json.JSONDecodeError, RecursionError):
         return [f"{label}: неверный JSON"], 0
+    except SchemaError as exc:
+        return [f"{label}: {exc}"], 0
     except (KeyError, IndexError, AttributeError, TypeError, ValueError, OverflowError):
         return [f"{label}: неполный или неверный формат карты"], 0
 

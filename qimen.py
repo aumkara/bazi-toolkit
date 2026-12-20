@@ -12,10 +12,11 @@
     python3 qimen.py 2026-04-08 14:30 UTC+3 --method zhirun   # 置闰 (超神接气); по умолчанию 拆补
     python3 qimen.py --test
 """
-import sys, math, json
+import sys, math
 from datetime import datetime, timedelta, timezone
 import cli_errors
 from chart_input import parse_clock, parse_date, parse_offset
+from json_contract import emit
 
 # Импорт астрономии из jieqi.py
 import os; sys.path.insert(0, os.path.dirname(__file__))
@@ -534,7 +535,7 @@ def main():
                 "time": f"{h:02d}:{mi:02d}",
                 "utc_offset": tz_off,
             }
-            print(json.dumps(chart, ensure_ascii=False, indent=2))
+            emit("qimen", chart)
         else:
             print_chart(chart)
     else:

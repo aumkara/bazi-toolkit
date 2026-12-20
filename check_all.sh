@@ -90,6 +90,7 @@ run "time_window --test — устойчивость показателей к �
 run "retro_signals --test — кандидаты вопросов о прошлом с основаниями из JSON" "$PY" retro_signals.py --test
 run "recheck_profiles --test — проверка персистов на синтетических данных" "$PY" recheck_profiles.py --test
 run "MCP, подмена карт в совместимости и пересчёт архива пяти карт" "$PY" test_profile_checks.py
+run "Контракты JSON v1 — поля и типы v0.2.1, MCP, старые карты и отказы" "$PY" test_json_contracts.py
 run "compat --selftest — инварианты совместимости"     "$PY" compat.py --selftest
 run "infographics --test — все генераторы графиков"    "$PY" infographics.py --test
 run "validate_layouts — раскладка SVG на 8 рождениях"  "$PY" validate_layouts.py

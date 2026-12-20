@@ -18,6 +18,7 @@ import sys
 import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from json_contract import versioned
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(DIR, "web")
@@ -131,15 +132,17 @@ def compute(params):
     parts = bazi_report.build_parts(chart)
     for p in parts:
         p["html"], p["charts_html"] = html(p["md"]), html(p["charts_md"])
-    return {"chart": chart, "caveats": bazi_report.caveats(chart), "parts": parts,
-            "filename": bazi_report.default_filename(chart)}
+    return versioned("web_bazi", {"chart": chart, "caveats": bazi_report.caveats(chart), "parts": parts,
+                                  "filename": bazi_report.default_filename(chart)})
 
 
 def meta(city_names):
     import bazi_report
-    return {"cities": city_names, "years": list(YEARS), "today": date.today().isoformat(),
-            "sections": [{"id": s[0], "title": s[1], "default": s[2], "locked": s[3], "has_charts": bool(s[5]), "hint": s[6]}
-                         for s in bazi_report.SECTIONS]}
+    return versioned("web_meta", {
+        "cities": city_names, "years": list(YEARS), "today": date.today().isoformat(),
+        "sections": [{"id": s[0], "title": s[1], "default": s[2], "locked": s[3], "has_charts": bool(s[5]), "hint": s[6]}
+                     for s in bazi_report.SECTIONS],
+    })
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -167,6 +170,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def _json(self, status, obj):
+        if status >= 400:
+            obj = versioned("web_error", obj)
         self._send(status, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
 
     def _local(self):
@@ -270,7 +275,8 @@ def _selftest():
     chk(all(call(p)[0] == 200 for p in ("/app.js", "/app.css")), "GET /app.js, /app.css")
     st, body, _ = call("/api/meta")
     m = json.loads(body)
-    chk(st == 200 and "Москва" in m["cities"] and [s["id"] for s in m["sections"]] == bazi_report.SECTION_IDS,
+    chk(st == 200 and m.get("schema") == "web_meta" and m.get("schema_version") == 1
+        and "Москва" in m["cities"] and [s["id"] for s in m["sections"]] == bazi_report.SECTION_IDS,
         f"GET /api/meta — {len(m['cities'])} городов, {len(m['sections'])} разделов отчёта")
 
     req = {"date": "1990-05-15", "time": "14:30", "gender": "М", "city": "Москва", "as_of": "2026-11-09"}
@@ -279,7 +285,8 @@ def _selftest():
     py = os.path.join(DIR, ".venv", "bin", "python")
     cli = subprocess.run([py if os.path.exists(py) else sys.executable, os.path.join(DIR, "bazi.py"), "1990-05-15", "14:30", "М",
                           "--city", "Москва", "--as-of", "2026-11-09", "--json"], capture_output=True, text=True, cwd=DIR)
-    chk(st == 200 and r["chart"] == json.loads(cli.stdout), "POST /api/bazi — карта в вебе совпадает с `bazi.py --json` (JSON целиком)")
+    chk(st == 200 and r.get("schema") == "web_bazi" and r.get("schema_version") == 1
+        and r["chart"] == json.loads(cli.stdout), "POST /api/bazi — web_bazi v1, карта совпадает с `bazi.py --json` (JSON целиком)")
     chk(r["chart"]["pillars"]["day"]["name"] == "庚辰" and r["filename"] == "chart_1990-05-15_Москва.md",
         "день 庚辰, имя файла chart_1990-05-15_Москва.md")
     chk([p["id"] for p in r["parts"]] == bazi_report.SECTION_IDS and all(p["html"] for p in r["parts"])
@@ -303,7 +310,9 @@ def _selftest():
         "пояс вручную UTC+5:30 + оговорка об отсутствии солнечной поправки")
     repeated = dict(req, date="1990-09-30", time="02:30")
     st, body, _ = call("/api/bazi", repeated)
-    chk(st == 422 and json.loads(body).get("utc_offsets") == [4, 3], "повтор часа: выбор UTC+4 или UTC+3")
+    err = json.loads(body)
+    chk(st == 422 and err.get("schema") == "web_error" and err.get("schema_version") == 1
+        and err.get("utc_offsets") == [4, 3], "повтор часа: выбор UTC+4 или UTC+3")
     for offset in (4, 3):
         st, body, _ = call("/api/bazi", dict(repeated, utc_offset=offset))
         inp = json.loads(body)["chart"]["input"]
@@ -326,7 +335,10 @@ def _selftest():
            ("чужой Origin", req, {"Origin": "https://evil.example"}, 403)]
     for label, payload, headers, want in bad:
         st, body, _ = call("/api/bazi", payload, headers)
-        chk(st == want and "error" in json.loads(body), f"отказ {want}: {label}")
+        err = json.loads(body)
+        chk(st == want and err.get("schema") == "web_error" and type(err.get("schema_version")) is int
+            and err["schema_version"] == 1 and isinstance(err.get("error"), str) and err["error"],
+            f"отказ {want}: {label}")
     st, _, _ = call("/api/bazi", raw=b"{" + b" " * MAX_BODY + b"}")
     chk(st == 413, "отказ 413: тело больше 16 КБ")
     chk(all(call(p)[0] == 404 for p in ("/bazi.py", "/../bazi.py", "/web/index.html", "/.git/config", "/api/unknown")),

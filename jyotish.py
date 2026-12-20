@@ -365,7 +365,7 @@ def _cli():
     if sys.argv[1:] == ["--test"]:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 6:
-        import json
+        from json_contract import emit
         argv = sys.argv[1:]
         as_of = None  # дата, «на которую» считается даша; без неё — сегодня (дата уходит в dasha_as_of)
         if "--as-of" in argv:
@@ -389,7 +389,7 @@ def _cli():
         ch = build_chart(dt_utc, float(argv[2]), float(argv[3]), as_of=as_of,
                           meta={"birth_local": f"{argv[0]} {argv[1]} UTC{format_offset(tz)}"})
         if "--json" in sys.argv:
-            print(json.dumps(ch, ensure_ascii=False, indent=2))
+            emit("jyotish", ch)
         else:
             print(f"Лагна: {ch['lagna']['rashi']} | Луна: {ch['moon_nakshatra']['nakshatra']}")
             if ch["maha_dasha"]:

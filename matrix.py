@@ -110,11 +110,11 @@ def _cli():
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 2 and "-" in sys.argv[1]:
-        import json
+        from json_contract import emit
         y, m, d = map(int, sys.argv[1].split("-"))
         mx = build_matrix(date(y, m, d), {"birth": sys.argv[1]})
         if "--json" in sys.argv:
-            print(json.dumps(mx, ensure_ascii=False, indent=2))
+            emit("matrix", mx)
         else:
             print(f"Матрица Судьбы — {sys.argv[1]} (метод Ладини, ядро)")
             for label, p in mx["core_points"].items():

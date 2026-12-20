@@ -4,7 +4,7 @@
 """check_cli_errors.py — контракт ошибок CLI калькуляторов (cli_errors.py) на заведомо плохом вводе.
 
 Для каждого случая проверяется: код возврата 2; в stderr есть сообщение и нет трассировки; при --json в stdout
-лежит {"error": {"kind": "input", "message": ...}}. Плюс по одному хорошему вызову на калькулятор: код 0 и JSON
+лежит cli_error v1 с полями error.kind и error.message. Плюс по одному хорошему вызову на калькулятор: код 0 и JSON
 без ключа error. Запуск: .venv/bin/python check_cli_errors.py   (выход 0 — контракт соблюдён).
 """
 import json
@@ -115,6 +115,13 @@ def retro_fixture_args():
         yield args
 
 
+def is_cli_error(data, kind):
+    return (isinstance(data, dict) and data.get("schema") == "cli_error"
+            and type(data.get("schema_version")) is int and data["schema_version"] == 1
+            and isinstance(data.get("error"), dict) and data["error"].get("kind") == kind
+            and isinstance(data["error"].get("message"), str) and bool(data["error"]["message"]))
+
+
 def main():
     ok = True
 
@@ -127,8 +134,8 @@ def main():
         p = call(script, args + ["--json"])
         try:
             env = json.loads(p.stdout)
-            good_json = isinstance(env.get("error"), dict) and env["error"].get("kind") == "input" and env["error"].get("message")
-        except (ValueError, AttributeError):
+            good_json = is_cli_error(env, "input")
+        except ValueError:
             good_json = False
         chk(p.returncode == 2 and p.stderr.strip() and "Traceback" not in p.stderr and good_json,
             f"отказ: {label}", f"код {p.returncode}, stdout {p.stdout[:60]!r}, stderr {p.stderr.strip()[-80:]!r}")
@@ -164,7 +171,7 @@ def main():
 
     p = probe("def engine(): return {}['дефект']\ndef main(): engine()\ncli_errors.run(main)", "--json")
     env = json.loads(p.stdout) if p.stdout.strip().startswith("{") else {}
-    chk(p.returncode == 1 and env.get("error", {}).get("kind") == "internal" and "Traceback" not in p.stderr,
+    chk(p.returncode == 1 and is_cli_error(env, "internal") and "Traceback" not in p.stderr,
         "исключение из глубины расчёта — внутренняя ошибка (код 1), а не «неверный ввод»", f"код {p.returncode}, {p.stdout[:70]!r}")
     p = probe("def main(): return int(sys.argv[1])\ncli_errors.run(main)", "abc", "--json")
     chk(p.returncode == 2, "то же исключение прямо в точке входа — неверный ввод (код 2)", f"код {p.returncode}")

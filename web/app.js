@@ -10,6 +10,11 @@
   const STORE = "bazi-report-sections-v1";   // хранится только выбор разделов, не данные рождения
 
   const state = { meta: null, result: null, selected: new Set(), charts: false, revision: 0 };
+  const FORMAT_ERROR = "Версия ответа сервера не поддерживается. Перезапустите web.py и обновите страницу.";
+
+  function supported(data, schema) {
+    return data && data.schema === schema && data.schema_version === 1;
+  }
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -68,6 +73,7 @@
 
   async function submit(event) {
     event.preventDefault();
+    if (!state.meta) return;
     const revision = ++state.revision;
     state.result = null;
     $("result").hidden = true;
@@ -83,6 +89,9 @@
       });
       const data = await resp.json();
       if (revision !== state.revision) return;
+      if (!supported(data, resp.ok ? "web_bazi" : "web_error") || (resp.ok && !supported(data.chart, "bazi"))) {
+        return showError(FORMAT_ERROR);
+      }
       if (data.utc_offsets) {
         $("f-repeat").replaceChildren(el("option", { value: "" }, "Выберите время"),
           ...data.utc_offsets.map((off, i) => el("option", { value: off },
@@ -277,6 +286,7 @@
   // ── запуск ─────────────────────────────────────────────────────────────────────────────────
 
   async function init() {
+    $("submit").disabled = true;
     document.querySelectorAll('input[name="place"]').forEach((r) => r.addEventListener("change", syncForm));
     $("f-notime").addEventListener("change", syncForm);
     $("birth-form").addEventListener("submit", submit);
@@ -284,7 +294,7 @@
       ++state.revision;
       state.result = null;
       $("result").hidden = true;
-      showError("");
+      if (state.meta) showError("");
       if (["f-date", "f-time", "f-notime", "f-city"].includes(e.target.id) || e.target.name === "place") {
         $("repeat-hour").hidden = true;
         $("f-repeat").replaceChildren();
@@ -300,13 +310,18 @@
     document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => preset(b.dataset.preset)));
 
     try {
-      state.meta = await (await fetch("/api/meta")).json();
+      const resp = await fetch("/api/meta");
+      const meta = await resp.json();
+      if (!supported(meta, resp.ok ? "web_meta" : "web_error")) return showError(FORMAT_ERROR);
+      if (!resp.ok) return showError(meta.error || `Ошибка ${resp.status}`);
+      state.meta = meta;
     } catch (e) {
       return showError("Сервер не отвечает. Проверьте, что web.py запущен.");
     }
     $("cities").replaceChildren(...state.meta.cities.map((c) => el("option", { value: c })));
     loadSelection();
     syncForm();
+    $("submit").disabled = false;
   }
 
   init();
