@@ -20,7 +20,7 @@ import json
 import os
 import subprocess
 import sys
-from typing import Any
+from typing import Any, Literal, get_args
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -29,6 +29,7 @@ if not os.path.exists(PY):
 
 
 TIMEOUT = 300   # секунд на один расчёт
+Gender = Literal["М", "Ж", "м", "ж", "M", "F", "m", "f", "male", "female", "мужской", "женский"]
 
 
 def _run(script: str, args: list[str]) -> dict[str, Any]:
@@ -55,43 +56,50 @@ def _run(script: str, args: list[str]) -> dict[str, Any]:
 
 
 def _tz_args(city: str | None, utc_offset: float | None) -> list[str]:
-    if city:
-        return ["--city", city]
-    if utc_offset is None:
-        return []
-    return [f"UTC{utc_offset:+g}"]
+    args = ["--city", city] if city else []
+    if utc_offset is not None:
+        args.append(f"UTC{utc_offset:+g}")
+    return args
 
 
 # ── инструменты (чистые функции — их же дёргает --selftest) ───────────────────────────────────────
 
-def bazi_chart(date: str, time: str | None = None, gender: str = "М", city: str | None = None,
+def bazi_chart(date: str, time: str | None = None, *, gender: Gender, city: str | None = None,
                utc_offset: float | None = None, as_of: str | None = None) -> dict[str, Any]:
     """Карта Ба Цзы (八字): четыре столпа по точному 节气, скрытые стволы, 10 божеств, сила ХД, 用神/忌神, 调候,
     空亡, Шэнь Ша, столпы удачи, текущий год и динамика; honesty-поля boundary_warnings/tz_note/conventions.
-    date ГГГГ-ММ-ДД; time ЧЧ:ММ (без времени — три столпа); gender М|Ж; city (предпочтительно: исторический
-    пояс + истинное солнечное время) ИЛИ utc_offset; as_of ГГГГ-ММ-ДД — прогнозный год/удача на дату."""
-    args = [date] + ([time] if time else []) + [gender] + _tz_args(city, utc_offset) + (["--as-of", as_of] if as_of else [])
+    date ГГГГ-ММ-ДД; time ЧЧ:ММ (без времени — три столпа); gender М|Ж обязателен; city (предпочтительно: исторический
+    пояс + истинное солнечное время) или utc_offset; при повторе часа нужны оба.
+    as_of ГГГГ-ММ-ДД — прогнозный год/удача на дату."""
+    if gender not in get_args(Gender):
+        return {"error": "gender: укажи пол М или Ж", "kind": "input"}
     if not city and utc_offset is None:
-        return {"error": "нужен city или utc_offset — без пояса Ба Цзы не считаем (issue #9)"}
+        return {"error": "нужен city или utc_offset — без пояса Ба Цзы не считаем (issue #9)", "kind": "input"}
+    args = [date] + ([time] if time else []) + [gender] + _tz_args(city, utc_offset) + (["--as-of", as_of] if as_of else [])
     return _run("bazi.py", args)
 
 
-def historical_utc_offset(city: str, date: str) -> dict[str, Any]:
-    """Исторический UTC-оффсет и координаты города на дату (IANA tzdb + советские городские окна + алиасы
-    Ленинград/Горький/Свердловск…). NOTE с «⚠» — обязательная оговорка чтения."""
-    code = ("import json,sys; sys.path.insert(0, %r); from timezones import historical_utc_offset, resolve_city; from geo import resolve; "
-            "y,m,d=map(int,%r.split('-')); off,note=historical_utc_offset(%r,y,m,d); city,_=resolve_city(%r); lat,lon=resolve(city); "
-            "print(json.dumps({'city':city,'utc_offset':off,'note':note,'lat':lat,'lon':lon}, ensure_ascii=False))") % (DIR, date, city, city)
-    p = subprocess.run([PY, "-c", code], capture_output=True, text=True, cwd=DIR, timeout=60)
-    if p.returncode != 0:
-        return {"error": p.stderr.strip()[-400:]}
-    return json.loads(p.stdout)
+def historical_utc_offset(city: str, date: str, time: str | None = None,
+                          utc_offset: float | None = None) -> dict[str, Any]:
+    """Исторический UTC-оффсет и координаты города на дату и местное время ЧЧ:ММ.
+    Без времени — на полдень. При повторе часа уточни utc_offset. NOTE с «⚠» обязательна."""
+    from geo import resolve
+    from timezones import historical_utc_offset as offset_at, resolve_city
+    try:
+        y, m, d = map(int, date.split("-"))
+        hh, mm = map(int, time.split(":")) if time is not None else (None, 0)
+        off, note = offset_at(city, y, m, d, hh, mm, utc_offset=utc_offset)
+        city, _ = resolve_city(city)
+        lat, lon = resolve(city)
+    except (ValueError, LookupError) as exc:
+        return {"error": str(exc), "kind": "input"}
+    return {"city": city, "utc_offset": off, "note": note, "lat": lat, "lon": lon}
 
 
-def _place(city, date, lat, lon, utc_offset):
+def _place(city, date, time, lat, lon, utc_offset):
     """city → (lat, lon, utc_offset, tz_note) через historical_utc_offset; без city — как передано."""
     if city:
-        r = historical_utc_offset(city, date)
+        r = historical_utc_offset(city, date, time, utc_offset)
         if "error" in r:
             return None, None, None, r["error"]
         return r["lat"], r["lon"], r["utc_offset"], r.get("note")
@@ -108,28 +116,28 @@ def jyotish_chart(date: str, time: str, lat: float | None = None, lon: float | N
                   city: str | None = None, as_of: str | None = None) -> dict[str, Any]:
     """Джйотиш: Лагна, 9 грах по раши/накшатрам/домам, Вимшоттари даша, йоги, тропический «западный взгляд».
     Лахири, знаковые дома, средний Раху (conventions в ответе). Место: city (исторический пояс + координаты из базы)
-    ИЛИ lat/lon/utc_offset явно."""
-    lat, lon, utc_offset, note = _place(city, date, lat, lon, utc_offset)
+    или lat/lon/utc_offset явно. При повторе часа передай и city, и utc_offset."""
+    lat, lon, utc_offset, note = _place(city, date, time, lat, lon, utc_offset)
     if lat is None or utc_offset is None:
-        return {"error": note or "нужны city или lat+lon+utc_offset"}
+        return {"error": note or "нужны city или lat+lon+utc_offset", "kind": "input"}
     return _with_tz_note(_run("jyotish.py", [date, time, str(lat), str(lon), f"{utc_offset:+g}"] + (["--as-of", as_of] if as_of else [])), note)
 
 
 def human_design_chart(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
     """Дизайн Человека: Тип, Стратегия, Авторитет, Профиль, центры, каналы, крест, PHS; fragile_activations
-    (хрупкость к минутам), convention_warnings (узлы true/mean). Время критично. Пояс: city (исторический) или utc_offset."""
-    _, _, utc_offset, note = _place(city, date, None, None, utc_offset)
+    (хрупкость к минутам), convention_warnings (узлы true/mean). Пояс: city или utc_offset, при повторе часа нужны оба."""
+    _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
-        return {"error": note or "нужны city или utc_offset"}
+        return {"error": note or "нужны city или utc_offset", "kind": "input"}
     return _with_tz_note(_run("hd.py", [date, time, f"{utc_offset:+g}"]), note)
 
 
 def gene_keys_profile(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
     """Генные Ключи: 11 сфер Голограммы, Тень → Дар → Сиддхи, программные партнёры; spectrum_provenance.
-    Пояс: city (исторический) или utc_offset."""
-    _, _, utc_offset, note = _place(city, date, None, None, utc_offset)
+    Пояс: city или utc_offset, при повторе часа нужны оба."""
+    _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
-        return {"error": note or "нужны city или utc_offset"}
+        return {"error": note or "нужны city или utc_offset", "kind": "input"}
     return _with_tz_note(_run("gene_keys.py", [date, time, f"{utc_offset:+g}"]), note)
 
 
@@ -159,9 +167,12 @@ def qimen_board(datetime_local: str, utc_offset: float, method: str = "chaibu") 
     return _run("qimen.py", [*parts, f"UTC{utc_offset:+g}", "--method", method])
 
 
-def ziwei_chart(lunar_year: int, lunar_month: int, lunar_day: int, hour: int, gender: str = "М") -> dict[str, Any]:
+def ziwei_chart(lunar_year: int, lunar_month: int, lunar_day: int, hour: int, gender: Gender) -> dict[str, Any]:
     """Цзы Вэй Доу Шу по ЛУННОЙ дате: 命宫, 身宫, 五行局, 12 дворцов с главными/вспомогательными звёздами и 四化
-    (сверено с iztro). hour — час 0–23 местного времени."""
+    (сверено с iztro). hour — час 0–23 местного времени; gender М|Ж обязателен."""
+    if gender not in get_args(Gender):
+        return {"error": "gender: укажи пол М или Ж", "kind": "input"}
+    gender = {"мужской": "М", "женский": "Ж"}.get(gender, gender)
     return _run("ziwei.py", ["--lunar", str(lunar_year), str(lunar_month), str(lunar_day), str(hour), gender])
 
 
@@ -190,8 +201,19 @@ TOOLS = [bazi_chart, historical_utc_offset, jyotish_chart, human_design_chart, g
 def _selftest() -> int:
     ok = True
     r = historical_utc_offset("Москва", "1990-05-15"); ok &= r.get("utc_offset") == 4; print("✓" if r.get("utc_offset") == 4 else "✗", "historical_utc_offset Москва 1990 →", r.get("utc_offset"), r.get("lat"), r.get("lon"))
-    r = bazi_chart("1990-05-15", "14:30", "М", city="Москва"); good = r.get("pillars", {}).get("day", {}).get("name") == "庚辰"; ok &= good; print("✓" if good else "✗", "bazi_chart день", r.get("pillars", {}).get("day", {}).get("name"), "| conventions:", bool(r.get("conventions")))
-    r = bazi_chart("1990-05-15", "14:30", "М"); good = "error" in r; ok &= good; print("✓" if good else "✗", "bazi_chart без пояса → ошибка:", r.get("error", "")[:40])
+    r = bazi_chart("1990-05-15", "14:30", gender="М", city="Москва"); good = r.get("pillars", {}).get("day", {}).get("name") == "庚辰"; ok &= good; print("✓" if good else "✗", "bazi_chart день", r.get("pillars", {}).get("day", {}).get("name"), "| conventions:", bool(r.get("conventions")))
+    r = bazi_chart("1990-05-15", "14:30", gender="М"); good = "error" in r; ok &= good; print("✓" if good else "✗", "bazi_chart без пояса → ошибка:", r.get("error", "")[:40])
+    for gender, label, direction in (("М", "мужской", "forward"), ("Ж", "женский", "reverse")):
+        bz = bazi_chart("1990-05-15", gender=gender, city="Москва")
+        zw = ziwei_chart(1990, 4, 15, 14, gender=gender)
+        good = (bz.get("input", {}).get("gender") == zw.get("raw", {}).get("gender") == label
+                and bz["luck_pillars"]["direction"] == direction and bz["pillars"]["hour"]["name"] is None)
+        ok &= good
+        print("✓" if good else "✗", f"пол {gender} передан обоим калькуляторам, без часа — три столпа, удача {direction}")
+    good = (bazi_chart("1990-05-15", gender="", city="Москва").get("kind") == "input"
+            and ziwei_chart(1990, 4, 15, 14, gender="").get("kind") == "input")
+    ok &= good
+    print("✓" if good else "✗", "оба калькулятора отклоняют пустой gender")
     r = jyotish_chart("1990-05-15", "14:30", 55.75, 37.62, 4); good = r.get("lagna", {}).get("rashi") == "Лев"; ok &= good; print("✓" if good else "✗", "jyotish_chart Лагна", r.get("lagna", {}).get("rashi"))
     r = human_design_chart("1990-05-15", "14:30", 4); good = r.get("type") == "Проектор" and r.get("profile") == "6/2"; ok &= good; print("✓" if good else "✗", "human_design_chart", r.get("type"), r.get("profile"))
     r = gene_keys_profile("1990-05-15", "14:30", 4); good = "spheres" in r; ok &= good; print("✓" if good else "✗", "gene_keys_profile spheres:", len(r.get("spheres", [])) if isinstance(r.get("spheres"), (list, dict)) else r.get("error"))
@@ -233,7 +255,8 @@ def build_server():
     from mcp.types import ToolAnnotations
     server = MCPServer(name="bazi", instructions=(
         "Калькуляторы китайской и ведической метафизики (Swiss Ephemeris). Считает код; интерпретация — за "
-        "клиентом. Пояс для Ба Цзы задавай городом (historical_utc_offset/city) — исторические пояса СССР и "
+        "клиентом. Для bazi_chart и ziwei_chart нужен явный gender (М или Ж), при отсутствии уточни у пользователя. "
+        "Пояс для Ба Цзы задавай городом (historical_utc_offset/city) — исторические пояса СССР и "
         "истинное солнечное время учитываются сами. Все оговорки (boundary_warnings, tz_note, conventions, "
         "fragile_activations, losar.*) — обязательная часть чтения."))
     # все инструменты — чистые локальные расчёты: ничего не меняют, в сеть не ходят
@@ -269,8 +292,21 @@ def _selftest_protocol() -> bool:
             chk(all(t.annotations and t.annotations.read_only_hint and t.annotations.open_world_hint is False for t in tools),
                 "аннотации: только чтение, без выхода в сеть")
             bazi = next(t for t in tools if t.name == "bazi_chart")
-            chk(set(bazi.input_schema.get("required", [])) == {"date"} and "city" in bazi.input_schema["properties"],
-                "схема bazi_chart выведена из сигнатуры функции (date обязателен, city есть)")
+            chk(set(bazi.input_schema.get("required", [])) == {"date", "gender"} and "city" in bazi.input_schema["properties"],
+                "схема bazi_chart: обязательны date и gender, time можно опустить")
+            for name, params in (("bazi_chart", {"date": "1990-05-15", "city": "Москва"}),
+                                 ("ziwei_chart", {"lunar_year": 1990, "lunar_month": 4, "lunar_day": 15, "hour": 14})):
+                schema = next(t.input_schema for t in tools if t.name == name)
+                chk("gender" in schema["required"] and "default" not in schema["properties"]["gender"],
+                    f"{name}: gender обязателен и без значения по умолчанию")
+                for extra in ({}, {"gender": ""}, {"gender": None}, {"gender": "неизвестно"}):
+                    r = await client.call_tool(name, {**params, **extra})
+                    chk(r.is_error and "gender" in r.content[0].text and not r.structured_content,
+                        f"MCP {name}: {extra} → ошибка gender")
+                r = await client.call_tool(name, {**params, "gender": "Ж"})
+                field = "input" if name == "bazi_chart" else "raw"
+                chk(not r.is_error and (r.structured_content or {}).get(field, {}).get("gender") == "женский",
+                    f"MCP {name}: явный gender=Ж дошёл до карты")
             r = await client.call_tool("bazi_chart", {"date": "1990-05-15", "time": "14:30", "gender": "М", "city": "Москва"})
             chk(not r.is_error and (r.structured_content or {}).get("pillars", {}).get("day", {}).get("name") == "庚辰",
                 "MCP bazi_chart → structuredContent со столпом дня 庚辰, isError=false")

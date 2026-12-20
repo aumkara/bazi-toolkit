@@ -8,7 +8,7 @@
 # пропускается с кодом 0 (пропуск ≠ сверка; CI требует их флагом --require). Выход 0 = всё зелёное; 1 = есть FAIL.
 # Использование:  bash check_all.sh [--network]
 #   --network (или BAZI_NETWORK_CHECKS=1) — дополнительно три сверки, которые СКАЧИВАЮТ И ВЫПОЛНЯЮТ сторонний код
-#   (Ciallo под node, mingpan через npx, ziwei_cli.py с GitHub). Без флага они не запускаются вовсе: обычная
+#   (Ciallo под node, mingpan через npx, Numerologist с GitHub). Без флага они не запускаются вовсе: обычная
 #   установка не должна выполнять чужой код без явного согласия.
 set -u
 cd "$(dirname "$0")" || exit 1
@@ -82,6 +82,8 @@ run "версия и зависимости — pyproject.toml = CHANGELOG.md = 
 run "размер скиллов — SKILL.md ≤ 40 КБ (обрезка skill tool)"        check_skill_sizes
 run "пути в скиллах — корень только через BAZI_DIR или ~/.bazi"     check_skill_paths
 run "verify_all — чистый тест движков (golden + кросс-тождества)"   "$PY" verify_all.py
+run "Ба Цзы — полночь, солнечные термины, перевод часов и повтор стволов" "$PY" test_bazi.py
+run "Mingpan и Numerologist — форматы, кеш и обработка ошибок без сети" "$PY" test_oracles.py
 run "timezones --test — исторические оффсеты (якоря Wikipedia/IANA)" "$PY" timezones.py --test
 run "time_window --test — устойчивость показателей к минуте рождения" "$PY" time_window.py --test
 run "retro_signals --test — кандидаты вопросов о прошлом с основаниями из JSON" "$PY" retro_signals.py --test
@@ -111,8 +113,11 @@ run "geju --test — структура 格局 по 月令 и школа 子平�
 run "verify_vs_kinqimen — оракул kinqimen: доска 奇门 拆补 (пропуск, если не установлен)" "$PY" verify_vs_kinqimen.py 40
 run "verify_vs_kinqimen --method zhirun — доска 置闰 (局 kinqimen — эвристика, информативно)" "$PY" verify_vs_kinqimen.py 30 --method zhirun
 run_net "verify_vs_ciallo — оракул Ciallo (node): 置闰 局/元/闰 + доска (пропуск без node/сети)"  "$PY" verify_vs_ciallo.py 40
-run_net "verify_vs_mingpan — оракул mingpan (MCP, npx): 梅花 起卦 + 奇门 拆补 (пропуск без npx/сети)" "$PY" verify_vs_mingpan.py 20
-run_net "verify_vs_numerologist — 2-й оракул 紫微 без iztro (ziwei_cli.py; пропуск без сети)"       "$PY" verify_vs_numerologist.py 30
+# В полных задачах GitHub Actions пропуск этих сверок тоже должен завершиться ошибкой.
+ci_require=""
+if [ "${GITHUB_ACTIONS:-}" = true ]; then ci_require=--require; fi
+run_net "verify_vs_mingpan — оракул mingpan (MCP, npx): 梅花 起卦 + 奇门 拆补" "$PY" verify_vs_mingpan.py 20 $ci_require
+run_net "verify_vs_numerologist — 2-й оракул 紫微 без iztro (ziwei_cli.py)" "$PY" verify_vs_numerologist.py 30 $ci_require
 run "verify_vs_dashaflow — оракул dashaflow: Лагна/грахи/накшатра/махадаша (пропуск, если не установлен)" "$PY" verify_vs_dashaflow.py 30
 
 echo ""

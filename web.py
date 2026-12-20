@@ -43,9 +43,10 @@ def _bootstrap():
 
 
 class BadRequest(Exception):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, *, offsets=None):
         super().__init__(message)
         self.status = status
+        self.offsets = offsets
 
 
 def _city_index():
@@ -83,13 +84,27 @@ def parse_params(body, city_lookup):
         raise BadRequest("Пол: М или Ж (нужен для направления столпов удачи)")
     out["gender"] = gender
     city, offset = body.get("city"), body.get("utc_offset")
-    if city not in (None, "") and offset not in (None, ""):
-        raise BadRequest("Задайте что-то одно: город из базы или пояс вручную")
     if city not in (None, ""):
+        from timezones import AmbiguousLocalTime, historical_utc_offset
         key = city.strip().lower().replace("ё", "е") if isinstance(city, str) else ""
         if key not in city_lookup:
             raise BadRequest("Этого города нет в базе: выберите из списка или задайте пояс вручную")
         out["city"], out["utc_offset"] = city_lookup[key], None
+        # Показываем выбор только при двух действительных вариантах этой минуты.
+        try:
+            if out["time"]:
+                y, m, d = map(int, out["date"].split("-"))
+                hh, mm = map(int, out["time"].split(":"))
+                historical_utc_offset(out["city"], y, m, d, hh, mm)
+        except AmbiguousLocalTime as exc:
+            if isinstance(offset, bool) or offset not in exc.offsets:
+                raise BadRequest(str(exc), 422, offsets=exc.offsets) from exc
+            out["utc_offset"] = offset
+        except ValueError as exc:
+            raise BadRequest(str(exc), 422) from exc
+        else:
+            if offset not in (None, ""):
+                raise BadRequest("Задайте что-то одно: город из базы или пояс вручную")
     elif offset not in (None, ""):
         if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not -12 <= offset <= 14 or (offset * 4) % 1:
             raise BadRequest("Пояс: число от −12 до +14 с шагом 0.25 (например 3 или 5.5)")
@@ -106,8 +121,7 @@ def compute(params):
     import bazi_report
     import md2html
     from mcp_server import bazi_chart
-    chart = bazi_chart(params["date"], params["time"], params["gender"], city=params["city"],
-                       utc_offset=params["utc_offset"], as_of=params["as_of"])
+    chart = bazi_chart(**params)
     if not isinstance(chart, dict) or "error" in chart or "pillars" not in chart:
         raise BadRequest("Калькулятор отказался считать: " + str((chart or {}).get("error", "неизвестная ошибка"))[:400], 422)
 
@@ -199,7 +213,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             result = compute(parse_params(body, self.server.city_lookup))
         except BadRequest as e:
-            return self._json(e.status, {"error": str(e)})
+            payload = {"error": str(e)}
+            if e.offsets:
+                payload["utc_offsets"] = e.offsets
+            return self._json(e.status, payload)
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "тело запроса — не JSON"})
         except Exception as e:  # расчёт упал — сказать прямо, без подробностей окружения
@@ -284,6 +301,16 @@ def _selftest():
     r = json.loads(body)
     chk(st == 200 and r["chart"]["input"]["utc_offset"] == 5.5 and any("вручную" in c["text"] for c in r["caveats"]),
         "пояс вручную UTC+5:30 + оговорка об отсутствии солнечной поправки")
+    repeated = dict(req, date="1990-09-30", time="02:30")
+    st, body, _ = call("/api/bazi", repeated)
+    chk(st == 422 and json.loads(body).get("utc_offsets") == [4, 3], "повтор часа: выбор UTC+4 или UTC+3")
+    for offset in (4, 3):
+        st, body, _ = call("/api/bazi", dict(repeated, utc_offset=offset))
+        inp = json.loads(body)["chart"]["input"]
+        chk(st == 200 and inp["utc_offset"] == offset and inp["city"] == "Москва" and inp["time"] != inp["wall_time"],
+            f"повтор часа: UTC+{offset} и солнечная поправка города")
+    st, body, _ = call("/api/bazi", dict(repeated, date="1990-03-25"))
+    chk(st == 422 and "utc_offsets" not in json.loads(body), "несуществующий час: расчёт остановлен")
 
     bad = [("кривая дата", {"date": "1990-13-45", "gender": "М", "city": "Москва"}, None, 400),
            ("год вне диапазона", {"date": "1500-01-01", "gender": "М", "city": "Москва"}, None, 400),

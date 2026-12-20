@@ -214,7 +214,7 @@ def _test():
         moment = wall + timedelta(minutes=shift)
         h, j = _charts(moment, lat, lon, offset)
         solar = _solar(moment, lon, offset)
-        b = bazi.build_chart_data(*solar[:5], tz_off=offset, as_of=wall.date())
+        b = bazi.build_chart_data(*solar[:5], tz_off=offset, as_of=wall.date(), wall=moment.timetuple()[:5])
         return {"type": h["type"], "authority": h["authority"], "profile": h["profile"],
                 "lagna": j["lagna"]["rashi"], "moon_nakshatra": j["moon_nakshatra"]["nakshatra"],
                 "hour_pillar": b["pillars"]["hour"]["name"], "day_pillar": b["pillars"]["day"]["name"]}
@@ -237,7 +237,7 @@ def _test():
                 f"{key}, {side}: на {n - 1} мин база, на {n} мин новое значение")
             count += 1
     solar = _solar(wall, lon, offset)
-    warnings = bazi.boundary_warnings(*solar[:5], offset)
+    warnings = bazi.boundary_warnings(*solar[:5], offset, wall=wall.timetuple()[:5])
     hour = next(i for i in data["items"] if i["key"] == "hour_pillar")
     # Предупреждение округляет солнечное время вниз: назад граница включена
     # в текущий час, поэтому новое значение появляется на следующей целой минуте.

@@ -31,7 +31,8 @@ HONESTY_NOTE = (
     "Несколько сигналов одного года могут зависеть друг от друга; их нельзя считать независимыми подтверждениями. "
     "Если кандидатов меньше пяти, данных для порога «3 из 5» недостаточно."
 )
-YEAR_NOTE = "Годы Ба Цзы — метки с границей в Личунь, не 1 января; календарные окна не обещают дат событий."
+YEAR_NOTE = ("Граница года Ба Цзы — Личунь. Дата относится к году, действующему в полдень "
+             "при фиксированном input.utc_offset карты Ба Цзы. Окна вопросов включают обе крайние даты.")
 
 
 def _require(condition, message):
@@ -107,6 +108,8 @@ def validate(b, j, years, as_of):
     """Валидация всего используемого ввода ДО вычисления сигналов."""
     _require(type(years) is int and 1 <= years <= 100, "--years: нужно целое число от 1 до 100")
     _require(type(as_of) is date, "--as-of: нужна календарная дата")
+    # Moshier (ephemeris.sun_lon) заканчивается 3003-04-29; Личунь 3003 ещё доступен.
+    _require(as_of.year <= 3003, "--as-of: Личунь доступен до 3003 года включительно")
     b, j = _object(b, "bazi"), _object(j, "jyotish")
     bi, ji = _object(b.get("input"), "bazi.input"), _object(j.get("input"), "jyotish.input")
     birth = _date(bi.get("date"), "bazi.input.date")
@@ -187,9 +190,15 @@ def validate(b, j, years, as_of):
 def build_signals(b, j, years=15, as_of=None):
     as_of = date.today() if as_of is None else as_of
     birth = validate(b, j, years, as_of)
+    # Смены периодов отбираются по прежнему календарному окну независимо от Личуня.
     start_year = max(1, as_of.year - years)
     start = max(birth, date(start_year, 1, 1))
     end = as_of  # исключающая граница: сегодня не считается прошлым
+    offset = b["input"]["utc_offset"]
+    active_year, boundary = bazi.resolve_forecast_year(as_of, offset)
+    birth_year, _ = bazi.resolve_forecast_year(birth, offset)
+    first_year = max(1, birth_year, active_year - years)
+    annual_start = max(birth, bazi.forecast_year_boundary(first_year, offset)[1])
     signals = []
 
     def add(system, kind, year, when, window, precision, basis, question, suffix=""):
@@ -219,12 +228,16 @@ def build_signals(b, j, years=15, as_of=None):
 
     dm = b["day_master"]["index"]
     natal = {row["name"]: (n, row["weight"]) for n, row in enumerate(b["ten_gods"]) if row["weight"] > 0}
-    for year in range(max(start_year, birth.year), as_of.year):
+    lo = annual_start
+    for year in range(first_year, active_year):
         si, branch = bazi.year_pillar(year)
         god = bazi.TEN_GODS[bazi.ten_god(dm, si)]
         annual = {"year": year, "pillar": bazi.STEMS[si] + bazi.BRANCHES[branch],
                   "stem_index": si, "branch_index": branch, "ten_god": god}
-        window = {"from": max(start, date(year, 1, 1)).isoformat(), "to": date(year, 12, 31).isoformat()}
+        next_start = bazi.forecast_year_boundary(year + 1, offset)[1]
+        window = {"from": lo.isoformat(), "to": (next_start - timedelta(days=1)).isoformat()}
+        period = f"С {window['from']} по {window['to']}"
+        lo = next_start
         for target, topic in (("day", "близких отношениях или домашней жизни"),
                               ("month", "работе, учёбе или привычном окружении")):
             point = b["pillars"][target]["branch"]
@@ -234,14 +247,14 @@ def build_signals(b, j, years=15, as_of=None):
                                 f"pillars.{target}.branch.name": point["name"], "day_master.index": dm},
                      "rule": "CLASHES[ветвь года] == натальная ветвь цели; " + YEAR_NOTE,
                      "computed": {**annual, "target": target, "clash_branch_index": bazi.CLASHES[branch]}},
-                    f"В {year} году были заметные перемены или напряжение в {topic}? "
+                    f"{period} были заметные перемены или напряжение в {topic}? "
                     "Подтвердите или опровергните; отсутствие таких событий тоже ответ.")
         common = {"day_master.index": dm}
         if god == "七杀":
             add("bazi", "seven_killings", year, None, window, "метка года Ба Цзы; граница — Личунь",
                 {"fields": common, "rule": "TEN_GODS[ten_god(ствол дня, ствол года)] == 七杀.",
                  "computed": annual},
-                f"В {year} году приходилось сталкиваться с заметным внешним давлением или жёсткими требованиями? "
+                f"{period} приходилось сталкиваться с заметным внешним давлением или жёсткими требованиями? "
                 "Подтвердите или опровергните; сам расчёт не означает, что конфликт был.")
         other = {"正官": "伤官", "伤官": "正官"}.get(god)
         if other in natal:
@@ -251,7 +264,7 @@ def build_signals(b, j, years=15, as_of=None):
                 {"fields": {**common, f"ten_gods[{n}].name": other, f"ten_gods[{n}].weight": weight},
                  "rule": "Годовой 正官 + натальное 伤官 либо годовой 伤官 + натальное 正官 с положительным весом.",
                  "computed": {**annual, "pair": [god, other]}},
-                f"В {year} году возникали споры с начальством, правилами или официальными требованиями? "
+                f"{period} возникали споры с начальством, правилами или официальными требованиями? "
                 "Подтвердите или опровергните; этот вопрос — интерпретация сочетания, не факт биографии.")
 
     timeline = j["dasha_timeline"]
@@ -274,9 +287,10 @@ def build_signals(b, j, years=15, as_of=None):
     if luck is None:
         not_computed.append("Смены десятилетних периодов Ба Цзы: в исходном JSON luck_pillars=null.")
     return {
-        "input": {"as_of": as_of.isoformat(), "years": years, "window_from": start.isoformat(),
+        "input": {"as_of": as_of.isoformat(), "years": years, "window_from": min(start, annual_start).isoformat(),
+                  "period_window_from": start.isoformat(), "utc_offset": offset, "year_boundary": boundary,
                   "window_to_exclusive": end.isoformat(),
-                  "annual_years": {"from": max(start_year, birth.year), "to_exclusive": as_of.year},
+                  "annual_years": {"from": first_year, "to_exclusive": active_year},
                   "restrictions": ["Не раньше рождения; для смен периодов дата строго раньше as_of.",
                                    "Годовые сигналы только за завершённые годы; текущий год исключён.",
                                    "Начала периодов только из доступных исходных списков, без достраивания.",
@@ -287,7 +301,7 @@ def build_signals(b, j, years=15, as_of=None):
         "conventions": {"annual_years": YEAR_NOTE,
                          "luck_dates": "Настенная input.date + age_start × 365.2425 суток; возраст округлён, допуск вопроса ±1 год.",
                          "dasha_dates": "Даты периодов в исходном JSON — по UTC, без точного времени перехода; первый остаток исключён.",
-                        "sorting": "По дате начала или началу календарной метки года, затем system/kind/id.",
+                        "sorting": "По дате начала периода или годового окна, затем system/kind/id.",
                         "bazi": b["conventions"], "jyotish": j["conventions"]},
     }
 
@@ -332,9 +346,9 @@ def _test():
 
     wall = datetime(1990, 5, 15, 14, 30)
     solar = true_solar_datetime(1990, 5, 15, 14, 30, 37.62, 4 * 15)
-    b = bazi.build_chart_data(*solar[:5], gender="мужской", tz_off=4, as_of=wall.date())
-    b["input"].update(date=wall.date().isoformat(), wall_time="14:30", city="Москва",
-                      solar_date=wall.date().isoformat(), solar_day_shift=0)
+    b = bazi.build_chart_data(*solar[:5], gender="мужской", tz_off=4, as_of=wall.date(),
+                              wall=wall.timetuple()[:5])
+    b["input"]["city"] = "Москва"
     utc = wall.replace(tzinfo=timezone(timedelta(hours=4))).astimezone(timezone.utc)
     j = jyotish.build_chart(utc, 55.75, 37.62, as_of=utc,
                             meta={"birth_local": "1990-05-15 14:30 UTC+4"})
@@ -365,7 +379,7 @@ def _test():
                 expected.add(year)
         chk(actual == expected, f"{kind}: все годы и отсутствие лишних сверены с движком")
     dasha = [s for s in data["signals"] if s["kind"] == "mahadasha_change"]
-    expected = [r for r in j["dasha_timeline"][1:] if data["input"]["window_from"] <= r["from"] < as_of.isoformat()]
+    expected = [r for r in j["dasha_timeline"][1:] if data["input"]["period_window_from"] <= r["from"] < as_of.isoformat()]
     chk(len(dasha) == len(expected) and all(
         s["date"] == r["from"] and list(s["basis"]["fields"].values()) == [r["lord"], r["from"], r["to"]]
         for s, r in zip(dasha, expected)), "смены больших периодов: даты и основания ровно из dasha_timeline")
@@ -385,6 +399,27 @@ def _test():
         and len({s["id"] for s in data["signals"]}) == len(data["signals"]), "детерминированность и уникальные ID")
     chk(not build_signals(b, j, as_of=wall.date())["signals"],
         "в день рождения прошлое пусто")
+    # В 2027 Личунь до полудня UTC+4, в 2024 — после. В январе 2027
+    # метка 2026 ещё текущая; даже при --years 1 нужен предыдущий завершённый год.
+    for day, active in (("2027-01-15", 2026), ("2027-02-03", 2026), ("2027-02-04", 2027),
+                        ("2024-02-04", 2023), ("2024-02-05", 2024)):
+        when = date.fromisoformat(day)
+        result = build_signals(b, j, years=1, as_of=when)
+        annual = [s for s in result["signals"] if s["date"] is None]
+        chk(result["input"]["annual_years"] == {"from": active - 1, "to_exclusive": active}
+            and all(s["year"] == active - 1 and s["window"]["to"] < day for s in annual),
+            f"{day}: только завершённый год Ба Цзы {active - 1}")
+        if active == 2027:
+            chk(any(s["id"] == "bazi:seven_killings:2026"
+                    and s["window"] == {"from": "2026-02-04", "to": "2027-02-03"}
+                    and "2027-02-03" in s["question_ru"] for s in annual),
+                "годовой вопрос охватывает дни от Личуня до кануна следующей границы")
+    east = deepcopy(b)
+    east_j = deepcopy(j)
+    east["input"]["utc_offset"] = 11
+    east_j["input"]["birth_local"] = "1990-05-15 14:30 UTC+11"
+    chk(build_signals(east, east_j, years=1, as_of=date(2027, 2, 4))["input"]["annual_years"]
+        == {"from": 2025, "to_exclusive": 2026}, "год для той же даты зависит от пояса исходных карт")
     boundary_ok = True
     for s in data["signals"]:
         if s["date"] is None:
@@ -489,12 +524,12 @@ def _test():
             build_signals(bb, jj, as_of=as_of)
         except cli_errors.InputError:
             rejected += 1
-    for years, when in ((0, as_of), (101, as_of), (15, wall.date() - timedelta(days=1))):
+    for years, when in ((0, as_of), (101, as_of), (15, wall.date() - timedelta(days=1)), (1, date.max)):
         try:
             build_signals(b, j, years=years, as_of=when)
         except cli_errors.InputError:
             rejected += 1
-    chk(rejected == len(bad) + 3, f"неверный/несовпадающий ввод: InputError {rejected}/{len(bad) + 3}")
+    chk(rejected == len(bad) + 4, f"неверный/несовпадающий ввод: InputError {rejected}/{len(bad) + 4}")
     print(f"retro_signals: кандидатов — {len(data['signals'])}")
     print("retro_signals --test:", "ЗЕЛЕНО ✓" if ok else "КРАСНОЕ ✗")
     return ok

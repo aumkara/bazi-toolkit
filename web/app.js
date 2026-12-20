@@ -9,7 +9,7 @@
   const SEVERITY = { high: "‼", medium: "⚠", info: "ℹ" };
   const STORE = "bazi-report-sections-v1";   // хранится только выбор разделов, не данные рождения
 
-  const state = { meta: null, result: null, selected: new Set(), charts: false };
+  const state = { meta: null, result: null, selected: new Set(), charts: false, revision: 0 };
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -49,6 +49,10 @@
     if (placeMode() === "city") {
       body.city = $("f-city").value.trim();
       if (!body.city) return { error: "Выберите город из списка или переключитесь на «пояс вручную»." };
+      if (!$("repeat-hour").hidden) {
+        if (!$("f-repeat").value) return { error: "Уточните, было это до перевода часов или после." };
+        body.utc_offset = Number($("f-repeat").value);
+      }
     } else {
       const raw = $("f-utc").value.trim().replace(",", ".");
       body.utc_offset = Number(raw);
@@ -64,6 +68,9 @@
 
   async function submit(event) {
     event.preventDefault();
+    const revision = ++state.revision;
+    state.result = null;
+    $("result").hidden = true;
     const { body, error } = readForm();
     if (error) return showError(error);
     showError("");
@@ -75,11 +82,19 @@
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const data = await resp.json();
+      if (revision !== state.revision) return;
+      if (data.utc_offsets) {
+        $("f-repeat").replaceChildren(el("option", { value: "" }, "Выберите время"),
+          ...data.utc_offsets.map((off, i) => el("option", { value: off },
+            `${i ? "После" : "До"} перевода часов (UTC${off >= 0 ? "+" : ""}${off})`)));
+        $("repeat-hour").hidden = false;
+        $("f-repeat").focus();
+      }
       if (!resp.ok) return showError(data.error || `Ошибка ${resp.status}`);
       state.result = data;
       render();
     } catch (e) {
-      showError("Сервер не отвечает. Проверьте, что web.py запущен.");
+      if (revision === state.revision) showError("Сервер не отвечает. Проверьте, что web.py запущен.");
     } finally {
       button.disabled = false;
       button.textContent = "Рассчитать карту";
@@ -265,6 +280,16 @@
     document.querySelectorAll('input[name="place"]').forEach((r) => r.addEventListener("change", syncForm));
     $("f-notime").addEventListener("change", syncForm);
     $("birth-form").addEventListener("submit", submit);
+    $("birth-form").addEventListener("input", (e) => {
+      ++state.revision;
+      state.result = null;
+      $("result").hidden = true;
+      showError("");
+      if (["f-date", "f-time", "f-notime", "f-city"].includes(e.target.id) || e.target.name === "place") {
+        $("repeat-hour").hidden = true;
+        $("f-repeat").replaceChildren();
+      }
+    });
     $("opt-charts").addEventListener("change", (e) => { state.charts = e.target.checked; saveSelection(); renderReport(); });
     $("btn-download").addEventListener("click", () => download(buildMarkdown(), state.result.filename, "text/markdown;charset=utf-8"));
     $("btn-json").addEventListener("click", () => download(JSON.stringify(state.result.chart, null, 1) + "\n",

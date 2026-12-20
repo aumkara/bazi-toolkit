@@ -17,7 +17,8 @@
                                  Тип и Профиль из JSON присутствуют в тексте (а чужие Типы — нет).
   2_jyotish.md ↔ _jyotish.json — знак Лагны и накшатра Луны из JSON присутствуют в тексте.
 
-Запуск:  python3 fact_check_reading.py <папка профиля>      (exit 0 — чисто; 1 — есть расхождения)
+Запуск:  python3 fact_check_reading.py <папка профиля>      (0 — проверены все три пары; 1 — ошибка или неполный набор)
+         python3 fact_check_reading.py <папка чтений> --json-dir <папка с bazi.json, jyotish.json и hd.json>
          python3 fact_check_reading.py --test                 (самопроверка на синтетическом примере)
 Одиночные пары: python3 fact_check_reading.py --bazi чтение.md карта.json
 """
@@ -69,7 +70,7 @@ def check_bazi(text, data):
     # 十神
     gods = set()
     for p in data["pillars"].values():
-        if not p:
+        if not p or not p.get("name"):  # при неизвестном часе branch = null
             continue
         if p.get("ten_god"):
             gods.add(p["ten_god"])
@@ -168,29 +169,83 @@ def check_jyotish(text, data):
         for sgn in signs:
             if sgn in present:
                 continue
-            if _re.search(rf"{name_ru}\s+в\s+{sgn}", text):
+            if _re.search(rf"{_re.escape(name_ru)}\s+в\s+{sgn}", text):
                 errs.append(f"2_jyotish: «{name_ru} в {sgn}» — в карте такого положения нет (у {name_ru}: {g.get('rashi')})")
     return errs
 
 
-def check_folder(folder):
+PAIRS = (("1_bazi.md", "bazi.json", check_bazi),
+         ("2_jyotish.md", "jyotish.json", check_jyotish),
+         ("3_human_design.md", "hd.json", check_hd))
+
+
+def _complete_rows(rows, key, count):
+    """Каждая граха или активация должна иметь своё имя внутри списка."""
+    if not isinstance(rows, list) or len(rows) != count:
+        return False
+    names = [row[key] for row in rows]
+    return all(isinstance(name, str) and name.strip() for name in names) and len(set(names)) == count
+
+
+def _check_pair(mp, jp, fn, *, standalone=False):
+    """Ошибки и число проведённых сверок. Не считать пустые данные проверенной картой."""
+    missing = [os.path.basename(p) for p in (mp, jp) if not os.path.isfile(p)]
+    if missing:
+        return ["нет файлов: " + ", ".join(missing)], 0
+    label = f"{os.path.basename(mp)} ↔ {os.path.basename(jp)}"
+    try:
+        text = _read(mp)
+        data = json.loads(_read(jp))
+        if not text.strip():
+            return [f"{label}: пустое чтение"], 0
+        if not isinstance(data, dict) or "error" in data:
+            return [f"{label}: нужен JSON карты без error"], 0
+        if fn is check_bazi:
+            required = [data["day_master"]["name"]]
+            required.extend(data["pillars"][p]["name"] for p in ("year", "month", "day"))
+            if not standalone or (data.get("input") or {}).get("time") is not None:
+                hour = (data["pillars"].get("hour") or {}).get("name")
+                if not hour:
+                    return [f"{label}: нужен часовой столп; карта без времени допустима только в --bazi"], 0
+                required.append(hour)
+        elif fn is check_jyotish:
+            required = [data["lagna"]["rashi"], data["moon_nakshatra"]["nakshatra"]]
+            if not _complete_rows(data["grahas"], "graha", 9):
+                return [f"{label}: нужны девять грах без повторов"], 0
+            required.extend(g["rashi"] for g in data["grahas"])
+        else:
+            required = [data["type"], data["profile"]]
+            sides = [data["activations"][s] for s in ("personality", "design")]
+            if not (all(_complete_rows(s, "body", 13) for s in sides) and isinstance(data["defined_channels"], list)):
+                return [f"{label}: нужны 13 активаций с каждой стороны и список каналов"], 0
+            if not all(type(a["gate"]) is int and 1 <= a["gate"] <= 64 for s in sides for a in s):
+                return [f"{label}: номера ворот должны быть целыми от 1 до 64"], 0
+        if not all(isinstance(v, str) and v.strip() for v in required):
+            return [f"{label}: пустые или неверные обязательные поля"], 0
+        return fn(text, data), 1
+    except (OSError, UnicodeError):
+        return [f"{label}: не удалось прочесть файлы как UTF-8"], 0
+    except (json.JSONDecodeError, RecursionError):
+        return [f"{label}: неверный JSON"], 0
+    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OverflowError):
+        return [f"{label}: неполный или неверный формат карты"], 0
+
+
+def check_folder(folder, json_dir=None):
     errs = []
-    pairs = [("1_bazi.md", "_bazi.json", check_bazi), ("3_human_design.md", "_hd.json", check_hd),
-             ("2_jyotish.md", "_jyotish.json", check_jyotish)]
     done = 0
-    for md, js, fn in pairs:
-        mp, jp = os.path.join(folder, md), os.path.join(folder, js)
-        if not (os.path.exists(mp) and os.path.exists(jp)):
-            continue
-        done += 1
-        errs += fn(_read(mp), json.load(open(jp, encoding="utf-8")))
-    if not done:
-        errs.append(f"{folder}: нет пар (1_bazi.md,_bazi.json) / (3_human_design.md,_hd.json) / (2_jyotish.md,_jyotish.json)")
+    for md, js, fn in PAIRS:
+        jp = os.path.join(folder, "_" + js) if json_dir is None else os.path.join(json_dir, js)
+        problems, checked = _check_pair(os.path.join(folder, md), jp, fn)
+        done += checked
+        errs.extend(problems)
     return errs, done
 
 
 def _selftest():
     import subprocess
+    import tempfile
+    from pathlib import Path
     here = os.path.dirname(os.path.abspath(__file__))
     py = os.path.join(here, ".venv", "bin", "python")
     py = py if os.path.exists(py) else sys.executable
@@ -212,6 +267,56 @@ def _selftest():
     h1, h2 = check_hd(text_ok, hd), check_hd(text_bad, hd)
     ok2 = not h1 and any("ворота не из карты" in e for e in h2)
     print(f"{'✓' if ok2 else '✗'} selftest hd: чистый → {len(h1)}; с воротами 99 → {len(h2)} ошибок")
+    jy = json.loads(subprocess.check_output([py, os.path.join(here, "jyotish.py"), "1990-05-15",
+                                            "14:30", "55.75", "37.62", "+4", "--json"], text=True))
+    jy_text = f"Лагна {jy['lagna']['rashi']}, Луна {jy['moon_nakshatra']['nakshatra']}."
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        def probe(code, expected, *args):
+            p = subprocess.run([py, __file__, *args], capture_output=True, text=True)
+            passed = p.returncode == code and expected in p.stdout and "Traceback" not in p.stderr
+            print("✓" if passed else "✗", "проверка чтений:", expected, "код", p.returncode)
+            return passed
+
+        def pair(md, js, text, obj):
+            (root / md).write_text(text, encoding="utf-8")
+            (root / js).write_text(json.dumps(obj), encoding="utf-8")
+
+        pair("1_bazi.md", "_bazi.json", good, data)
+        ok &= probe(1, "1/3", root)
+        ok &= probe(0, "только Ба Цзы", "--bazi", root / "1_bazi.md", root / "_bazi.json")
+        pair("3_human_design.md", "_hd.json", text_ok, hd)
+        (root / "2_jyotish.md").write_text(jy_text, encoding="utf-8")
+        ok &= probe(1, "_jyotish.json", root)
+        (root / "_jyotish.json").write_text("{", encoding="utf-8")
+        ok &= probe(1, "неверный JSON", root)
+        pair("2_jyotish.md", "_jyotish.json", jy_text, {})
+        ok &= probe(1, "_jyotish.json", root)
+        for rows in ([{}], jy["grahas"][:-1], jy["grahas"][:-1] + [{}]):
+            pair("2_jyotish.md", "_jyotish.json", jy_text, dict(jy, grahas=rows))
+            ok &= probe(1, "2/3", root)
+        pair("2_jyotish.md", "_jyotish.json", jy_text, jy)
+        ok &= probe(0, "3/3", root)
+        no_hour = json.loads(subprocess.check_output([py, os.path.join(here, "bazi.py"),
+                                                      "1990-05-15", "М", "UTC+4", "--json"], text=True))
+        pair("1_bazi.md", "_bazi.json", "庚午 辛巳 庚辰", no_hour)
+        ok &= probe(0, "только Ба Цзы", "--bazi", root / "1_bazi.md", root / "_bazi.json")
+        ok &= probe(1, "2/3", root)
+        pair("1_bazi.md", "_bazi.json", good, data)
+        live = root / "live"
+        live.mkdir()
+        for key, obj in (("bazi", data), ("hd", hd), ("jyotish", jy)):
+            (live / f"{key}.json").write_text(json.dumps(obj), encoding="utf-8")
+        pair("3_human_design.md", "_hd.json", text_ok, {"error": "нет карты"})
+        ok &= probe(1, "_hd.json", root)
+        ok &= probe(0, "3/3", root, "--json-dir", live)
+        rows = hd["activations"]["design"]
+        for partial in (rows[:-1], [dict(rows[0], gate=99), *rows[1:]]):
+            broken = dict(hd, activations=dict(hd["activations"], design=partial))
+            (live / "hd.json").write_text(json.dumps(broken), encoding="utf-8")
+            ok &= probe(1, "2/3", root, "--json-dir", live)
+        (live / "hd.json").write_text("{}", encoding="utf-8")
+        ok &= probe(1, "hd.json", root, "--json-dir", live)
     return 0 if ok and ok2 else 1
 
 
@@ -220,18 +325,23 @@ def main():
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 2
-    if args[0] == "--test":
+    if args == ["--test"]:
         return _selftest()
     if args[0] == "--bazi" and len(args) == 3:
-        errs = check_bazi(_read(args[1]), json.load(open(args[2], encoding="utf-8")))
+        errs, done = _check_pair(args[1], args[2], check_bazi, standalone=True)
+        summary = f"только Ба Цзы: {done}/1"
+    elif not args[0].startswith("-") and (len(args) == 1 or (len(args) == 3 and args[1] == "--json-dir" and args[2])):
+        errs, done = check_folder(args[0], args[2] if len(args) == 3 else None)
+        summary = f"проверено пар: {done}/{len(PAIRS)}"
     else:
-        errs, done = check_folder(args[0])
+        print(__doc__, file=sys.stderr)
+        return 2
     if errs:
-        print("fact_check_reading: КРАСНОЕ ✗")
+        print(f"fact_check_reading: КРАСНОЕ ✗ — {summary}")
         for e in errs:
             print("  ", e)
         return 1
-    print("fact_check_reading: ЗЕЛЁНО ✓ — все упомянутые干支/十神/ворота/каналы есть в карте")
+    print(f"fact_check_reading: ЗЕЛЁНО ✓ — {summary}, обязательные проверки пройдены")
     return 0
 
 

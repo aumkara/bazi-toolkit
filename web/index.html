@@ -56,6 +56,10 @@
             <input type="text" id="f-city" list="cities" placeholder="Начните вводить: Москва" autocomplete="off" aria-label="Город рождения">
             <datalist id="cities"></datalist>
             <p class="hint">Город даёт исторический пояс и поправку на истинное солнечное время.</p>
+            <div id="repeat-hour" hidden>
+              <label for="f-repeat">Это время встречалось дважды. Какой вариант записан?</label>
+              <select id="f-repeat"></select>
+            </div>
           </div>
           <div id="place-utc" hidden>
             <div class="utc"><span>UTC</span><input type="number" id="f-utc" step="0.25" min="-12" max="14" placeholder="+3" aria-label="Смещение от UTC в часах"></div>

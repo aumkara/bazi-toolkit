@@ -43,7 +43,8 @@ CHARTS = {
 def run_calcs(date, time, gender, city, outdir):
     """Гоняет 6 калькуляторов, кладёт *.json в outdir. Возвращает {имя: путь|None}."""
     y, m, dd = (int(x) for x in date.split("-"))
-    off, _ = historical_utc_offset(city, y, m, dd)
+    hh, mm = map(int, time.split(":"))
+    off, _ = historical_utc_offset(city, y, m, dd, hh, mm)
     lat, lon = resolve(city)
     cmds = {
         "bazi": ["bazi.py", date, time, gender, f"UTC+{off}", "--city", city, "--json"],
