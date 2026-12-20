@@ -26,6 +26,8 @@ import json
 import os
 import re
 import sys
+from chart_input import match_birth
+from cli_errors import InputError
 
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
@@ -187,7 +189,7 @@ def _complete_rows(rows, key, count):
     return all(isinstance(name, str) and name.strip() for name in names) and len(set(names)) == count
 
 
-def _check_pair(mp, jp, fn, *, standalone=False):
+def _check_pair(mp, jp, fn, *, standalone=False, cards=None):
     """Ошибки и число проведённых сверок. Не считать пустые данные проверенной картой."""
     missing = [os.path.basename(p) for p in (mp, jp) if not os.path.isfile(p)]
     if missing:
@@ -222,7 +224,10 @@ def _check_pair(mp, jp, fn, *, standalone=False):
                 return [f"{label}: номера ворот должны быть целыми от 1 до 64"], 0
         if not all(isinstance(v, str) and v.strip() for v in required):
             return [f"{label}: пустые или неверные обязательные поля"], 0
-        return fn(text, data), 1
+        problems = fn(text, data)
+        if cards is not None:
+            cards[fn] = data
+        return problems, 1
     except (OSError, UnicodeError):
         return [f"{label}: не удалось прочесть файлы как UTF-8"], 0
     except (json.JSONDecodeError, RecursionError):
@@ -233,12 +238,18 @@ def _check_pair(mp, jp, fn, *, standalone=False):
 
 def check_folder(folder, json_dir=None):
     errs = []
+    cards = {}
     done = 0
     for md, js, fn in PAIRS:
         jp = os.path.join(folder, "_" + js) if json_dir is None else os.path.join(json_dir, js)
-        problems, checked = _check_pair(os.path.join(folder, md), jp, fn)
+        problems, checked = _check_pair(os.path.join(folder, md), jp, fn, cards=cards)
         done += checked
         errs.extend(problems)
+    if done == len(PAIRS):
+        try:
+            match_birth(cards[check_bazi], jyotish=cards[check_jyotish], hd=cards[check_hd])
+        except InputError as exc:
+            errs.append(f"Карты профиля: {exc}")
     return errs, done
 
 
@@ -297,6 +308,9 @@ def _selftest():
             ok &= probe(1, "2/3", root)
         pair("2_jyotish.md", "_jyotish.json", jy_text, jy)
         ok &= probe(0, "3/3", root)
+        pair("2_jyotish.md", "_jyotish.json", jy_text, dict(jy, input={"birth_local": "1990-05-15 14:31 UTC+4"}))
+        ok &= probe(1, "разные настенные", root)
+        pair("2_jyotish.md", "_jyotish.json", jy_text, jy)
         no_hour = json.loads(subprocess.check_output([py, os.path.join(here, "bazi.py"),
                                                       "1990-05-15", "М", "UTC+4", "--json"], text=True))
         pair("1_bazi.md", "_bazi.json", "庚午 辛巳 庚辰", no_hour)

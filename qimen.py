@@ -14,6 +14,8 @@
 """
 import sys, math, json
 from datetime import datetime, timedelta, timezone
+import cli_errors
+from chart_input import parse_clock, parse_date, parse_offset
 
 # Импорт астрономии из jieqi.py
 import os; sys.path.insert(0, os.path.dirname(__file__))
@@ -498,12 +500,8 @@ def main():
     args = sys.argv[1:]
     json_mode = "--json" in args
     args = [a for a in args if a != "--json"]
-    tz_off = 8
-    now = datetime.now()
-    y, m, d, h, mi = now.year, now.month, now.day, now.hour, now.minute
-
     global METHOD, ZHIRUN_THRESHOLD
-    if "--test" in args:
+    if args == ["--test"]:
         sys.exit(_test())
     if "--method" in args:
         METHOD = args[args.index("--method") + 1]
@@ -514,24 +512,25 @@ def main():
         ZHIRUN_THRESHOLD = int(args[args.index("--zhirun-threshold") + 1])
         del args[args.index("--zhirun-threshold"):args.index("--zhirun-threshold") + 2]
 
-    for a in args:
-        if '-' in a and len(a) == 10:
-            p = a.split('-'); y,m,d = int(p[0]),int(p[1]),int(p[2])
-        elif ':' in a:
-            p = a.split(':'); h,mi = int(p[0]),int(p[1])
-        elif a.upper().startswith('UTC'):
-            v = float(a.upper().replace('UTC','').replace('+','').replace('−','-'))   # дробные пояса: UTC+5.5, UTC+5.75
-            if not -12 <= v <= 14:
-                import cli_errors
-                raise cli_errors.InputError(f"пояс «{a}» вне диапазона UTC−12…UTC+14")
-            tz_off = int(v) if v == int(v) else v
-
-    datetime(y, m, d, h, mi)      # проверка ввода до расчёта: несуществующая дата или время — ошибка ввода (код 2)
+    offsets = [a for a in args if a.upper().startswith("UTC")]
+    if len(offsets) > 1:
+        raise cli_errors.InputError("укажи только один пояс UTC")
+    tz_off = parse_offset(offsets[0]) if offsets else 8
+    parts = [a for a in args if a not in offsets]
+    if not parts:
+        moment = datetime.now(timezone(timedelta(hours=tz_off)))
+    elif len(parts) == 2:
+        moment = datetime.combine(parse_date(parts[0]), parse_clock(parts[1]))
+    else:
+        raise cli_errors.InputError("ожидаются ГГГГ-ММ-ДД ЧЧ:ММ вместе или текущий момент без обоих аргументов")
+    y, m, d, h, mi = moment.timetuple()[:5]
+    if not (7 if METHOD == "zhirun" else 2) <= y <= 3001:
+        raise cli_errors.InputError("год вне диапазона солнечных терминов для выбранного метода")
     chart = build_chart(y, m, d, h, mi, tz_off)
     if chart:
         if json_mode:
             chart["input"] = {
-                "date": f"{y}-{m:02d}-{d:02d}",
+                "date": moment.date().isoformat(),
                 "time": f"{h:02d}:{mi:02d}",
                 "utc_offset": tz_off,
             }
@@ -539,9 +538,7 @@ def main():
         else:
             print_chart(chart)
     else:
-        import cli_errors
         cli_errors.fail("не удалось определить солнечный термин для этого момента", kind="internal")
 
 if __name__ == '__main__':
-    import cli_errors
     cli_errors.run(main)

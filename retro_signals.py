@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 import bazi  # общий бутстрап ephemeris под .venv
 import cli_errors
 import jyotish
+from chart_input import match_birth
 
 
 SOURCE_NOTE = (
@@ -54,16 +55,6 @@ def _date(value, label):
         raise cli_errors.InputError(f"{label}: недопустимая дата") from exc
 
 
-def _time(value, label):
-    _require(isinstance(value, str) and re.fullmatch(r"\d{2}:\d{2}", value),
-             f"{label}: нужно время ЧЧ:ММ")
-    try:
-        datetime.strptime(value, "%H:%M")
-    except ValueError as exc:
-        raise cli_errors.InputError(f"{label}: недопустимое время") from exc
-    return value
-
-
 def _number(value, label, minimum=0):
     try:
         valid = type(value) in (int, float) and math.isfinite(value) and value >= minimum
@@ -71,12 +62,6 @@ def _number(value, label, minimum=0):
         valid = False
     _require(valid,
              f"{label}: нужно конечное число не меньше {minimum}")
-    return value
-
-
-def _offset(value, label):
-    _number(value, label, -24)
-    _require(-24 < value < 24, f"{label}: оффсет должен быть строго между -24 и 24")
     return value
 
 
@@ -111,29 +96,14 @@ def validate(b, j, years, as_of):
     # Moshier (ephemeris.sun_lon) заканчивается 3003-04-29; Личунь 3003 ещё доступен.
     _require(as_of.year <= 3003, "--as-of: Личунь доступен до 3003 года включительно")
     b, j = _object(b, "bazi"), _object(j, "jyotish")
-    bi, ji = _object(b.get("input"), "bazi.input"), _object(j.get("input"), "jyotish.input")
-    birth = _date(bi.get("date"), "bazi.input.date")
-    wall = bi.get("wall_time") if "wall_time" in bi else bi.get("time")
-    if bi.get("city") or "solar_date" in bi:
-        _require("wall_time" in bi, "bazi.input: солнечное время нельзя сопоставить без wall_time")
-    wall = _time(wall, "bazi.input.wall_time/time")
+    wall, bo = match_birth(b, jyotish=j)
+    birth, bi = wall.date(), b["input"]
     if "solar_date" in bi:
         _date(bi["solar_date"], "bazi.input.solar_date")
     if "solar_day_shift" in bi:
         _require(type(bi["solar_day_shift"]) is int, "bazi.input.solar_day_shift: нужен целый сдвиг")
-    local = ji.get("birth_local")
-    match = re.fullmatch(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC([+-]?\d+(?:\.\d+)?)",
-                          local) if isinstance(local, str) else None
-    _require(match is not None, "jyotish.input.birth_local: нужны настенные дата, время и смещение UTC")
-    jd, jt, jo = match.groups()
-    _require(_date(jd, "jyotish.input.birth_local") == birth
-             and _time(jt, "jyotish.input.birth_local") == wall, "карты: разные настенные дата или время")
-    jo = _offset(float(jo), "jyotish.input.birth_local.UTC")
-    bo = _offset(bi.get("utc_offset"), "bazi.input.utc_offset")
-    _require(abs(bo - jo) < 1e-9, "карты: разные UTC-смещения")
     try:
-        birth_utc = (datetime.fromisoformat(f"{birth.isoformat()} {wall}")
-                     - timedelta(hours=bo)).date()
+        birth_utc = (wall - timedelta(hours=bo)).date()
     except OverflowError as exc:
         raise cli_errors.InputError("момент рождения в UTC выходит за диапазон календаря") from exc
     _require(as_of >= birth, "--as-of не может быть раньше рождения")

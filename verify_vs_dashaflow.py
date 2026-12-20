@@ -4,7 +4,7 @@
 """verify_vs_dashaflow.py — внешний оракул для jyotish.py: dashaflow (MIT, pyswisseph, Лахири). Issue #17.
 
 Сверяется на батарее случайных рождений: знак и градус Лагны (±0.1°), знак каждой грахи (Солнце…Сатурн,
-Раху, Кету), накшатра и пада Луны, владыка текущей махадаши (на дату as-of). Пояса — `Etc/GMT∓N`
+Раху, Кету), накшатра и пада Луны, владыки текущих маха- и антардаши (на дату as-of). Пояса — `Etc/GMT∓N`
 (у dashaflow вход — зона IANA; у jyotish.py — оффсет). Узлы: dashaflow — средний Раху (как и мы).
 
 Запуск:  .venv/bin/python verify_vs_dashaflow.py [N=40] [--seed 20261109] [--require]
@@ -16,6 +16,7 @@ import random
 import subprocess
 import sys
 import warnings
+from datetime import date
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -63,7 +64,8 @@ def main():
     n = int(args[0]) if args else 40
     seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else 20261109
     rnd = random.Random(seed)
-    cats = {"Лагна": 0, "градус Лагны": 0, "грахи": 0, "накшатра Луны": 0, "махадаша": 0}
+    cats = {"Лагна": 0, "градус Лагны": 0, "грахи": 0, "накшатра Луны": 0, "махадаша": 0, "антардаша": 0}
+    antar_checked = 0
     ex = []
     as_of = "2026-07-01"
     for _ in range(n):
@@ -94,9 +96,20 @@ def main():
         maha_t = PLANETS.get(r["dashas"]["maha"]["planet"], r["dashas"]["maha"]["planet"])
         if o["maha_dasha"]["lord"] != maha_t:
             cats["махадаша"] += 1; bad.append(f"махадаша {o['maha_dasha']['lord']}≠{maha_t}")
+        # dashaflow 1.5.1 делит остаток первой махадаши заново. Для остальных
+        # разная длина года (365.2563 и 365.2425) и час запроса влияют у границ.
+        first = o["maha_dasha"]["from"] == o["dasha_timeline"][0]["from"]
+        sub = o["antar_dasha"]
+        if not first and (not sub or all(abs((date.fromisoformat(sub[k]) - date.fromisoformat(as_of)).days) > 3
+                                         for k in ("from", "to"))):
+            antar_checked += 1
+            expected = PLANETS.get((r["dashas"].get("antar") or {}).get("planet"))
+            if not sub or sub["lord"] != expected:
+                cats["антардаша"] += 1; bad.append(f"антардаша {(sub or {}).get('lord')}≠{expected}")
         if bad and len(ex) < 8:
             ex.append((f"{y}-{m:02d}-{d:02d} {hh:02d}:{mm:02d} UTC{off:+d} ({lat},{lon})", bad))
     print(f"verify_vs_dashaflow: {n} карт против dashaflow — расхождения: " + ", ".join(f"{k}={v}" for k, v in cats.items()))
+    print(f"  Антардаши: сверено {antar_checked}/{n}; исключены первая махадаша и ±3 дня у границ.")
     for when, bad in ex if sum(cats.values()) else []:
         print(f"  ✗ {when}: {'; '.join(bad)[:300]}")
     return 1 if sum(cats.values()) else 0

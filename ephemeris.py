@@ -72,29 +72,13 @@ def julian_day(year, month, day, hour=0, minute=0, second=0):
 
 
 def jd_to_datetime(jd):
-    """Юлианский день → datetime (UTC), секунды усечены."""
-    jd += 0.5
-    Z = int(jd)
-    F = jd - Z
-    if Z < 2299161:
-        A = Z
-    else:
-        alpha = int((Z - 1867216.25) / 36524.25)
-        A = Z + 1 + alpha - int(alpha / 4)
-    B = A + 1524
-    C = int((B - 122.1) / 365.25)
-    D = int(365.25 * C)
-    E = int((B - D) / 30.6001)
-    day = B - D - int(30.6001 * E) + F
-    month = E - 1 if E < 14 else E - 13
-    year = C - 4716 if month > 2 else C - 4715
-    d = int(day)
-    frac = (day - d) * 24
-    h = int(frac)
-    frac = (frac - h) * 60
-    m = int(frac)
-    s = int((frac - m) * 60)
-    return datetime(int(year), int(month), d, h, m, s, tzinfo=timezone.utc)
+    """UTC в том же пролептическом григорианском календаре, что и julian_day."""
+    from datetime import timedelta
+    year, month, day, hours = swe.revjul(jd, swe.GREG_CAL)
+    # У JD в диапазоне движка шаг float до 40 мкс. Убираем шум на целой
+    # секунде перед усечением, иначе 00:01:00 может стать 00:00:59.
+    seconds = int(round(hours * 3600, 4))
+    return datetime(year, month, day, tzinfo=timezone.utc) + timedelta(seconds=seconds)
 
 
 def find_solar_term(year, target_longitude):

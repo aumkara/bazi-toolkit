@@ -34,6 +34,8 @@ compat.py — совместимость двух карт по ТРЁМ нез�
 """
 import sys
 import json
+import cli_errors
+from chart_input import match_birth
 
 # ════════════════════════════════════════════════════════════════════════════
 #  Ба Цзы — таблицы взаимодействий (сверены с bazi.py проекта)
@@ -964,6 +966,15 @@ def _ease_friction(result):
 #  Сборка
 # ════════════════════════════════════════════════════════════════════════════
 def compare(b1, j1, h1, b2, j2, h2, rel_type="романтика"):
+    for label, b, j, h in (("A", b1, j1, h1), ("B", b2, j2, h2)):
+        try:
+            match_birth(b, jyotish=j, hd=h)
+            if b["input"].get("gender") not in ("мужской", "женский"):
+                raise cli_errors.InputError("в карте Ба Цзы нужен пол")
+            if "grahas" not in j or "activations" not in h or "pillars" not in b:
+                raise cli_errors.InputError("ожидаются карты Ба Цзы, Джйотиш и ДЧ в этом порядке")
+        except cli_errors.InputError as exc:
+            raise cli_errors.InputError(f"Карты {label}: {exc}") from exc
     g1 = b1["input"]["gender"]
     g2 = b2["input"]["gender"]
     res = {
@@ -1241,7 +1252,13 @@ def main(argv):
         print("\nНужно 6 путей: A_bazi A_jyotish A_hd B_bazi B_jyotish B_hd "
               "[--rel=романтика|деловые|дружба|семья]", file=sys.stderr)
         sys.exit(2)
-    loaded = [json.load(open(p, encoding="utf-8")) for p in paths]
+    loaded = []
+    for index, path in enumerate(paths):
+        try:
+            with open(path, encoding="utf-8") as file:
+                loaded.append(json.load(file))
+        except (OSError, ValueError) as exc:
+            raise cli_errors.InputError(f"не удалось прочесть JSON карты №{index + 1}") from exc
     result = compare(*loaded, rel_type=rel)
     if "--json" in argv:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -1311,5 +1328,4 @@ def _print_human(r):
 
 
 if __name__ == "__main__":
-    import cli_errors
     cli_errors.run(lambda: main(sys.argv), entry=main)

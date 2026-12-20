@@ -7,7 +7,8 @@
 месяц — интервал между двумя 节 (точные моменты, Swiss Ephemeris, в поясе tz); день — 60-дневный цикл внутри
 интервала (0–1 попадание); час — двухчасовое окно, ствол часа по правилу bazi.py (夜子时: 23:xx — ствол от
 следующего дня). Несогласованные столпы (ствол месяца не следует из ствола года по 五虎遁, ствол часа — из ствола
-дня по 五鼠遁) → пустой список с причиной.
+дня по 五鼠遁) → пустой список с причиной. Окно обрезано по 节, обе указанные минуты включены.
+Поиск идёт в фиксированном поясе, без солнечной поправки города.
 
 Использование:
     python3 bazi_reverse.py 庚午 辛巳 庚辰 [癸未] [--from 1900] [--to 2100] [UTC+8] [--json]
@@ -17,9 +18,9 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone
 
-import bazi
 import cli_errors
 from bazi import STEMS, BRANCHES, year_pillar, month_pillar, day_pillar, hour_pillar, get_jie_terms
+from chart_input import checked_offset, parse_offset
 
 
 @cli_errors.parser
@@ -29,9 +30,18 @@ def parse_pillar(s):
     return STEMS.index(s[0]), BRANCHES.index(s[1])
 
 
+def _ceil_minute(moment):
+    """Первая доступная в CLI минута на границе или после неё."""
+    floor = moment.replace(second=0, microsecond=0)
+    return floor if floor == moment else floor + timedelta(minutes=1)
+
+
 def find_dates(yp, mp, dp, hp=None, y_from=1900, y_to=2100, tz_off=8):
+    if not 2 <= y_from <= y_to <= 3001:
+        raise cli_errors.InputError("нужен диапазон лет Ба Цзы: 2 ≤ --from ≤ --to ≤ 3001")
+    checked_offset(tz_off)
     ys, yb = parse_pillar(yp); ms, mb = parse_pillar(mp); ds, db = parse_pillar(dp)
-    hs_hb = parse_pillar(hp) if hp else None
+    hs_hb = parse_pillar(hp) if hp is not None else None
     mn = (mb - 2) % 12 + 1                         # 寅 → 1 … 丑 → 12
     if month_pillar(ys, mn) != (ms, mb):
         want = STEMS[month_pillar(ys, mn)[0]] + BRANCHES[mb]
@@ -47,29 +57,40 @@ def find_dates(yp, mp, dp, hp=None, y_from=1900, y_to=2100, tz_off=8):
     for by in range(y_from, y_to + 1):
         if year_pillar(by) != (ys, yb):
             continue
-        jie = sorted([t for y in (by - 1, by, by + 1, by + 2) for t in get_jie_terms(y)], key=lambda t: t[0])
+        jie = sorted([t for y in (by, by + 1) for t in get_jie_terms(y)], key=lambda t: t[0])
         lichun = [t[0] for t in jie if t[1] == 1 and t[0].astimezone(tz).year == by]
         if not lichun:
             continue
         start_i = next(i for i, t in enumerate(jie) if t[0] == lichun[0])
         idx = next(i for i in range(start_i, len(jie)) if jie[i][1] == mn)
         m_start, m_end = jie[idx][0].astimezone(tz), jie[idx + 1][0].astimezone(tz)
-        d = m_start.date()
-        while datetime(d.year, d.month, d.day, tzinfo=tz) < m_end:
+        # При шаге 1 минута [начало, конец) превращается в [ceil(начало), ceil(конец)).
+        first, stop = _ceil_minute(m_start), _ceil_minute(m_end)
+        d = first.date()
+        while datetime(d.year, d.month, d.day, tzinfo=tz) < stop:
             if day_pillar(d.year, d.month, d.day) == (ds, db):
                 day0 = datetime(d.year, d.month, d.day, tzinfo=tz); day1 = day0 + timedelta(days=1)
                 note = None
-                if m_start > day0:
-                    note = f"节 {jie[idx][2]}-месяца наступает в {m_start:%H:%M} — до этого столп месяца предыдущий"
-                elif m_end < day1:
-                    note = f"следующий 节 наступает в {m_end:%H:%M} — после этого столп месяца следующий"
+                if first > day0:
+                    note = f"节 {jie[idx][2]}-месяца наступает в {m_start:%H:%M:%S} — до этого столп месяца предыдущий"
+                elif stop < day1:
+                    note = f"следующий 节 наступает в {m_end:%H:%M:%S} — с этого момента столп месяца следующий"
                 if hs_hb is None:
                     out.append({"date": d.isoformat(), "hours": None, "note": note})
                 else:
-                    hours = [h for h in range(24) if ((h + 1) // 2) % 12 == hb and hour_pillar(ds, h) == (hs, hb)
-                             and m_start <= day0 + timedelta(hours=h, minutes=59) and day0 + timedelta(hours=h) < m_end]
-                    if hours:
-                        hrs = f"{hours[0]:02d}:00–{hours[-1]:02d}:59" if hours[-1] - hours[0] <= 1 else ", ".join(f"{h:02d}:xx" for h in hours)
+                    ranges = []
+                    for h in probe:
+                        if hour_pillar(ds, h) != hs_hb:
+                            continue
+                        lo = max(first, day0 + timedelta(hours=h))
+                        hi = min(stop, day0 + timedelta(hours=h + 1))
+                        if lo >= hi:
+                            continue
+                        if ranges and ranges[-1][1] == lo:
+                            lo = ranges.pop()[0]
+                        ranges.append((lo, hi))
+                    if ranges:
+                        hrs = ", ".join(f"{lo:%H:%M}–{hi - timedelta(minutes=1):%H:%M}" for lo, hi in ranges)
                         out.append({"date": d.isoformat(), "hours": hrs, "note": note})
             d += timedelta(days=1)
     return out, None
@@ -100,11 +121,13 @@ def _test():
 
 def main():
     args = sys.argv[1:]
-    if not args or "--help" in args:
+    if args == ["--help"]:
         print(__doc__); return 0
-    if "--test" in args:
+    if args == ["--test"]:
         return _test()
     json_mode = "--json" in args
+    if any(args.count(flag) > 1 for flag in ("--from", "--to")) or sum(a.upper().startswith("UTC") for a in args) > 1:
+        raise cli_errors.InputError("границы лет и смещение UTC указываются по одному разу")
     y_from = int(args[args.index("--from") + 1]) if "--from" in args else 1900
     y_to = int(args[args.index("--to") + 1]) if "--to" in args else 2100
     tz_off = 8
@@ -113,8 +136,9 @@ def main():
     for a in args:
         if skip: skip = False; continue
         if a in ("--from", "--to"): skip = True; continue
-        if a.upper().startswith("UTC"): tz_off = float(a[3:].replace("+", "") or 0); continue
-        if a.startswith("--"): continue
+        if a.upper().startswith("UTC"): tz_off = parse_offset(a); continue
+        if a == "--json": continue
+        if a.startswith("--"): raise cli_errors.InputError(f"неизвестный флаг: {a}")
         pillars.append(a)
     if len(pillars) not in (3, 4):
         print("нужно 3 или 4 столпа: год месяц день [час]", file=sys.stderr); return 2
@@ -134,5 +158,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import cli_errors
     cli_errors.run(main)

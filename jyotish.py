@@ -20,6 +20,7 @@ jyotish.py — Джйотиш (ведическая астрология). Си�
 import sys
 from datetime import datetime, timezone, timedelta
 import ephem_core as ec
+from chart_input import birth_utc, coordinates, format_offset, parse_date
 
 NAK_DEG = 40.0 / 3.0   # 13°20′ = 13.3333°
 PADA_DEG = NAK_DEG / 4  # 3°20′
@@ -64,8 +65,9 @@ def _rashi(lon):
 
 
 def _nakshatra(lon):
-    idx = int(lon // NAK_DEG) % 27
-    pada = int((lon % NAK_DEG) // PADA_DEG) + 1
+    # В точках 40°, 80° и т. д. деление с остатком на 40/3 теряет границу.
+    part = int(lon * 3 / 10) % 108
+    idx, pada = part // 4, part % 4 + 1
     return idx, pada
 
 
@@ -91,31 +93,39 @@ def _dignity(key, rashi_idx):
 
 def vimshottari(birth_dt, moon_lon, as_of):
     """Маха+антар даша на дату as_of. Возвращает (maha, antar, timeline)."""
-    nak = int(moon_lon // NAK_DEG) % 27
+    nak, _ = _nakshatra(moon_lon)
     lord = NAK_LORD[nak]
-    elapsed = (moon_lon % NAK_DEG) / NAK_DEG
+    elapsed = (moon_lon % 360) * 3 / 40 - nak
     balance = (1 - elapsed) * DASHA_YEARS[lord]
     start_idx = DASHA_ORDER.index(lord)
     seq, start = [], birth_dt
-    for k in range(10):                       # все 9 махадаш жизни (~120 лет); без раннего break — нужен полный таймлайн
+    for k in range(10):                       # остаток первой махадаши и полный цикл из девяти
         L = DASHA_ORDER[(start_idx + k) % 9]
         dur = balance if k == 0 else DASHA_YEARS[L]
         end = start + timedelta(days=dur * YEAR_DAYS)
         seq.append({"lord": L, "start": start, "end": end, "years": round(dur, 2)})
         start = end
-    maha = next((s for s in seq if s["start"] <= as_of < s["end"]), seq[0])
-    # антардаша внутри махи
+    maha = next((s for s in seq if s["start"] <= as_of < s["end"]), None)
+    if maha is None:
+        return None, None, seq
+    # В первой махадаше рождение обрезает уже идущую шкалу антардаш.
+    # Отсчитываем от конца полной махи: даже при рождении у начала
+    # календаря не нужно создавать datetime до 1 года. years — лишь подпись.
     ao = DASHA_ORDER.index(maha["lord"])
-    astart, antar = maha["start"], None
+    full = timedelta(days=DASHA_YEARS[maha["lord"]] * YEAR_DAYS)
+    remaining = 120
+    astart = maha["start"]
     for k in range(9):
         AL = DASHA_ORDER[(ao + k) % 9]
-        adur = DASHA_YEARS[AL] / 120.0 * maha["years"]
-        aend = astart + timedelta(days=adur * YEAR_DAYS)
+        remaining -= DASHA_YEARS[AL]
+        tail = full * remaining / 120
+        if tail >= maha["end"] - maha["start"]:
+            continue
+        aend = maha["end"] - tail
         if astart <= as_of < aend:
-            antar = {"lord": AL, "start": astart, "end": aend}
-            break
+            return maha, {"lord": AL, "start": astart, "end": aend}, seq
         astart = aend
-    return maha, antar, seq
+    raise RuntimeError("антардаши не покрывают махадашу")
 
 
 def _yogas(graha_rashi, moon_rashi):
@@ -134,10 +144,15 @@ def _yogas(graha_rashi, moon_rashi):
 
 
 def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
+    coordinates(lat, lon_geo)
     if as_of is None:
         # даша «на сейчас»; дата расчёта уходит в JSON полем dasha_as_of.
         # Для детерминизма (тесты, воспроизведение старого чтения) передай as_of явно.
         as_of = datetime.now(timezone.utc)
+    elif as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=timezone.utc)
+    else:
+        as_of = as_of.astimezone(timezone.utc)
     jd = ec.jd_ut(birth_dt_utc)
     sid = ec.longitudes(jd, sidereal=True)
     asc, _ = ec.ascendant(jd, lat, lon_geo, sidereal=True, hsys=b"W")
@@ -189,7 +204,10 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
                 "near_cusp": bool(dis < 1.0 or dis > 29.0)}
 
     def fmt(d):
-        return d.strftime("%Y-%m-%d")
+        return d.date().isoformat()
+
+    def period(p):
+        return {"lord": p["lord"], "from": fmt(p["start"]), "to": fmt(p["end"])} if p else None
     return {
         "system": "jyotish", "input": meta or {},
         "conventions": "аянамша Лахири; дома знаковые; даша Вимшоттари; Раху — средний узел",
@@ -206,9 +224,9 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
         "house_lords": [{"house": h + 1, "rashi": RASHI[(lagna_rashi + h) % 12][0],
                          "lord": SIGN_LORD[(lagna_rashi + h) % 12]} for h in range(12)],
         "dasha_as_of": fmt(as_of),
-        "maha_dasha": {"lord": maha["lord"], "from": fmt(maha["start"]), "to": fmt(maha["end"])},
-        "antar_dasha": ({"lord": antar["lord"], "from": fmt(antar["start"]), "to": fmt(antar["end"])}
-                        if antar else None),
+        "dasha_as_of_utc": as_of.isoformat(),
+        "maha_dasha": period(maha),
+        "antar_dasha": period(antar),
         "dasha_timeline": [{"lord": s["lord"], "from": fmt(s["start"]), "to": fmt(s["end"]), "years": s["years"]}
                            for s in dasha_tl],
         "yogas": [{"name": n, "meaning": m} for n, m in _yogas(graha_rashi, graha_rashi.get("moon"))],
@@ -223,7 +241,8 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
             "moon": _trop_point(trop["moon"]["lon"]),
             "ascendant": _trop_point(asc_trop),
         },
-        "note": "Йоги перечислены НЕ исчерпывающе — только несколько базовых, чётко определённых.",
+        "note": "Йоги перечислены НЕ исчерпывающе — только несколько базовых, чётко определённых."
+                + (" Дата расчёта вне шкалы даш: текущие периоды не определены." if maha is None else ""),
     }
 
 
@@ -340,28 +359,10 @@ def _test():
     return ok
 
 
-def _cli_tz(args, usage):
-    """Оффсет UTC — ОБЯЗАТЕЛЬНЫЙ аргумент: пропавший/незамещённый $OFFSET раньше
-    молча давал карту в UTC+0 при exit 0. Мусор/плейсхолдер → stderr + exit 2.
-    Формы: «+3», «-5», «+-5», «8.5», «UTC+4»; дробные (Сеул +8.5) законны."""
-    cands = [a for a in args if not a.startswith("--")]
-    if len(cands) != 1:
-        what = ("оффсет UTC не передан" if not cands
-                else f"ожидал один оффсет UTC, получил: {' '.join(cands)}")
-        sys.stderr.write(f"{usage}\nОШИБКА: {what}\n")
-        sys.exit(2)
-    try:
-        return float(cands[0].upper().replace("UTC", "", 1).replace("+", ""))
-    except ValueError:
-        sys.stderr.write(f"{usage}\nОШИБКА: не разобрал оффсет UTC из «{cands[0]}» — "
-                         "незамещённый плейсхолдер?\n")
-        sys.exit(2)
-
-
 def _cli():
-    _USAGE = ("jyotish.py YYYY-MM-DD HH:MM LAT LON ОФФСЕТ [--as-of YYYY-MM-DD] [--json] | "
+    _USAGE = ("jyotish.py YYYY-MM-DD HH:MM LAT LON ОФФСЕТ [--as-of YYYY-MM-DD|YYYY-MM-DDTHH:MM:SS+00:00] [--json] | "
               "jyotish.py --test   (оффсет UTC обязателен: +3, -5, 8.5, UTC+4)")
-    if "--test" in sys.argv:
+    if sys.argv[1:] == ["--test"]:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 6:
         import json
@@ -373,21 +374,28 @@ def _cli():
                 sys.stderr.write(_USAGE + "\nОШИБКА: --as-of без даты\n")
                 sys.exit(2)
             try:
-                as_of = datetime.fromisoformat(argv[i + 1]).replace(tzinfo=timezone.utc)
+                value = argv[i + 1]
+                if "T" in value:
+                    as_of = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+                    if as_of.tzinfo is not None:
+                        as_of = as_of.astimezone(timezone.utc)  # переполнение при смене даты — ошибка ввода
+                else:
+                    as_of = datetime.combine(parse_date(value), datetime.min.time(), timezone.utc)
             except ValueError:
                 sys.stderr.write(f"{_USAGE}\nОШИБКА: не разобрал --as-of «{argv[i + 1]}»\n")
                 sys.exit(2)
             del argv[i:i + 2]
-        tz = _cli_tz(argv[4:], _USAGE)
-        d = datetime.fromisoformat(f"{argv[0]} {argv[1]}")
-        dt_utc = d.replace(tzinfo=timezone(timedelta(hours=tz))).astimezone(timezone.utc)
+        dt_utc, tz = birth_utc(argv[0], argv[1], argv[4:])
         ch = build_chart(dt_utc, float(argv[2]), float(argv[3]), as_of=as_of,
-                         meta={"birth_local": f"{argv[0]} {argv[1]} UTC{tz:+g}"})
+                          meta={"birth_local": f"{argv[0]} {argv[1]} UTC{format_offset(tz)}"})
         if "--json" in sys.argv:
             print(json.dumps(ch, ensure_ascii=False, indent=2))
         else:
             print(f"Лагна: {ch['lagna']['rashi']} | Луна: {ch['moon_nakshatra']['nakshatra']}")
-            print(f"Маха-даша: {ch['maha_dasha']['lord']} → {ch['antar_dasha']['lord'] if ch['antar_dasha'] else ''}")
+            if ch["maha_dasha"]:
+                print(f"Маха-даша: {ch['maha_dasha']['lord']} → {ch['antar_dasha']['lord']}")
+            else:
+                print("Дата расчёта вне шкалы даш: текущие периоды не определены.")
             for g in ch["grahas"]:
                 print(f"  {g['graha']:18s} {g['rashi']:9s} дом {g['house']}")
     else:

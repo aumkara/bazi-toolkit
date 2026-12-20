@@ -19,6 +19,8 @@
     python3 bazi.py --help                   # эта справка
 """
 import sys, math, json, os
+import cli_errors
+from chart_input import parse_clock, parse_date, parse_offset
 from datetime import datetime, time, timedelta, timezone
 from ephemeris import sun_lon, julian_day, jd_to_datetime as jd_to_dt, find_solar_term as find_term  # λ☉ — только Swiss Ephemeris
 
@@ -1184,35 +1186,39 @@ def main():
     args = [a for a in args if a != "--json"]
 
     # Парсинг: YYYY-MM-DD [HH:MM] [М|Ж] [UTC+N] [--city Город] [--as-of YYYY-MM-DD]
-    parts = args[0].split("-")
-    y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+    birth = parse_date(args[0])
+    if not 2 <= birth.year <= 3001:
+        raise cli_errors.InputError("год рождения вне диапазона солнечных терминов: 2…3001")
+    y, m, d = birth.year, birth.month, birth.day
     hour, minute, gender, tz_off, city, as_of = None, 0, None, None, None, None
 
+    seen_flags = set()
     i = 1
     while i < len(args):
         a = args[i]
-        if a == "--as-of" and i + 1 < len(args):
-            from datetime import date as _date
-            try:
-                as_of = _date.fromisoformat(args[i + 1])
-            except ValueError:
-                print(f"ОШИБКА: не разобрал --as-of «{args[i + 1]}» (ожидал YYYY-MM-DD)", file=sys.stderr)
-                sys.exit(2)
+        if a.startswith("--"):
+            if a in seen_flags:
+                raise cli_errors.InputError(f"повтор флага {a}")
+            seen_flags.add(a)
+            if i + 1 >= len(args) or args[i + 1].startswith("--"):
+                raise cli_errors.InputError(f"не задано значение {a}")
+        if a == "--as-of":
+            as_of = parse_date(args[i + 1])
+            if as_of.year > 3003:
+                raise cli_errors.InputError("--as-of: Личунь доступен до 3003 года включительно")
             i += 1
         elif ":" in a:
-            hp = a.split(":"); hour, minute = int(hp[0]), int(hp[1])
+            if hour is not None:
+                raise cli_errors.InputError("время указано дважды")
+            clock = parse_clock(a)
+            hour, minute = clock.hour, clock.minute
         elif a.upper().startswith("UTC"):
-            # «UTC+3», «UTC-5», «UTC+-5», «UTC+8.5» → число; дробные оффсеты (Сеул +8.5) законны
-            try:
-                v = float(a.upper().replace("UTC", "").replace("+", ""))
-            except ValueError:
-                # единый exit-2-контракт с hd/jyotish/gene_keys (ревью 2026-07-18):
-                # незамещённый плейсхолдер ($OFFSET / пустая подстановка) — громкий отказ, не traceback
-                print(f"ОШИБКА: не разобрал оффсет «{a}» — незамещённый плейсхолдер? "
-                      f"Ожидал UTC+3 / UTC-5 / UTC+8.5", file=sys.stderr)
-                sys.exit(2)
-            tz_off = int(v) if v == int(v) else v
-        elif a == "--city" and i + 1 < len(args):
+            if tz_off is not None:
+                raise cli_errors.InputError("смещение UTC указано дважды")
+            tz_off = parse_offset(a)
+        elif a == "--city":
+            if city or not args[i + 1].strip():
+                raise cli_errors.InputError("нужен один непустой город")
             city = args[i + 1]
             i += 1
         elif a in ("--tianyi", "--yangren-yin", "--shensha-base") and i + 1 < len(args):
@@ -1235,17 +1241,15 @@ def main():
                 sys.exit(2)
             LATE_ZI_HOUR_STEM = args[i + 1]
             i += 1
-        elif a in ("М","м","M","m","male","мужской"):
-            gender = "мужской"
-        elif a in ("Ж","ж","F","f","female","женский"):
-            gender = "женский"
+        elif a in ("М","м","M","m","male","мужской","Ж","ж","F","f","female","женский"):
+            if gender is not None:
+                raise cli_errors.InputError("пол указан дважды")
+            gender = "мужской" if a in ("М","м","M","m","male","мужской") else "женский"
         else:
-            try:
-                from timezones import CITIES
-                if a in CITIES:
-                    city = a
-            except Exception:
-                pass
+            from timezones import CITIES, CITY_ALIASES
+            if city or (a not in CITIES and a not in CITY_ALIASES):
+                raise cli_errors.InputError("неизвестный аргумент: ожидаются ЧЧ:ММ, М/Ж, UTC±N или --city ГОРОД")
+            city = a
         i += 1
 
     # Пояс обязан быть явным: город (исторический оффсет + солнечная поправка) или UTC±N (issue #9).
@@ -1271,11 +1275,9 @@ def main():
                 y, m, d, hour, minute, _, solar_shift = true_solar_datetime(*wall, lon, tz_off * 15)
         except KeyError as exc:
             # Громкий отказ по общему контракту cli_errors: stderr (гейт errs.log) + код 2 + JSON-конверт при --json
-            import cli_errors
             raise cli_errors.InputError(f"город «{city}» не найден в базе городов — задай пояс явно (UTC+N) "
                                         f"или добавь город в timezones.CITIES ({exc.args[0] if exc.args else exc})")
-        except Exception as exc:
-            import cli_errors
+        except (ValueError, OverflowError) as exc:
             raise cli_errors.InputError(f"не удалось определить пояс и солнечное время для «{city}»: {exc}")
 
     if json_mode:
@@ -1305,5 +1307,4 @@ def main():
                   f"(настенная дата {wall_date}, сдвиг {solar_shift:+d} сут).")
 
 if __name__ == "__main__":
-    import cli_errors
     cli_errors.run(main)

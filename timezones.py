@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Tim
 """City timezone and true-solar-time helpers for Chinese metaphysics charts."""
-import math
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -309,12 +308,11 @@ def _offset_resolved(city, year, month, day, wall, utc_offset):
     return off, note + _extra_warnings(city, birth_date), choices
 
 
-def equation_of_time(year, month, day):
-    """Уравнение времени в минутах (приближение Спенсера, точность ~±30 сек).
-    >0 — истинное солнечное время опережает среднее солнечное."""
-    N = (date(year, month, day) - date(year, 1, 1)).days + 1
-    B = 2 * math.pi * (N - 81) / 364.0
-    return 9.87 * math.sin(2 * B) - 7.53 * math.cos(B) - 1.5 * math.sin(B)
+def equation_of_time(year, month, day, hour=12, minute=0, utc_offset=0):
+    """Истинное минус среднее солнечное время, минуты. Без часов — на 12:00 UTC."""
+    from ephemeris import julian_day, swe
+    jd_ut = julian_day(year, month, day, hour, minute) - utc_offset / 24
+    return swe.time_equ(jd_ut) * 1440
 
 
 def true_solar_datetime(year, month, day, hour, minute, lon, central):
@@ -323,7 +321,7 @@ def true_solar_datetime(year, month, day, hour, minute, lon, central):
     через полночь: город западнее меридиана → рождение 00:xx–01:xx уходит на ПРЕДЫДУЩИЕ сутки (day_shift −1),
     восточнее → 23:xx уходит на следующие (+1). Столп дня Ба Цзы считается от солнечной даты — иначе
     Хозяин Дня неверен (баг до 2026-11-09: true_solar_time переносила время, но дату не возвращала)."""
-    correction = (lon - central) * 4 + equation_of_time(year, month, day)
+    correction = (lon - central) * 4 + equation_of_time(year, month, day, hour, minute, central / 15)
     dt = datetime(year, month, day, hour, minute) + timedelta(minutes=correction)
     return dt.year, dt.month, dt.day, dt.hour, dt.minute, correction, (dt.date() - date(year, month, day)).days
 
@@ -331,10 +329,11 @@ def true_solar_datetime(year, month, day, hour, minute, lon, central):
 def true_solar_time(hour, minute, month, lon, central, year=None, day=None):
     """Return (hour, minute, correction_minutes) for true solar time — БЕЗ даты: при переходе через полночь
     время переносится на соседние сутки молча. Для столпов дня используй true_solar_datetime.
-    Если year и day заданы — уравнение времени по дневной формуле (~±30 сек);
+    Если year и day заданы — Swiss Ephemeris на момент рождения;
     иначе — помесячная таблица EQT (грубее, ~±5 мин)."""
-    eot = equation_of_time(year, month, day) if (year is not None and day is not None) else EQT.get(month, 0)
-    correction = (lon - central) * 4 + eot
+    if year is not None and day is not None:
+        return true_solar_datetime(year, month, day, hour, minute, lon, central)[3:6]
+    correction = (lon - central) * 4 + EQT.get(month, 0)
     total = hour * 60 + minute + correction
     if total < 0:
         total += 1440

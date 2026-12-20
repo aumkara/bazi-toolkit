@@ -22,6 +22,7 @@ import json
 import sys
 
 import cli_errors
+from chart_input import parse_clock, parse_date
 
 # триграммы 先天: номер → (中文, черты снизу вверх (1 = ян), стихия, символ, рус.)
 TRIGRAMS = {
@@ -334,25 +335,40 @@ def _test():
 
 def main():
     args = sys.argv[1:]
-    if "--help" in args or "-h" in args:
+    if args in (["--help"], ["-h"]):
         print(__doc__); return 0
     if not args:
         print(__doc__, file=sys.stderr); return 2   # пустой вызов — подсказка в stderr и код 2, как у остальных
-    if "--test" in args:
+    if args == ["--test"]:
         return _test()
     json_mode = "--json" in args
-    month = int(args[args.index("--month") + 1]) if "--month" in args else None
+    args = [a for a in args if a != "--json"]
+    month = None
+    if "--month" in args:
+        i = args.index("--month")
+        month = int(args[i + 1])
+        if not 1 <= month <= 12 or "--numbers" not in args:
+            raise cli_errors.InputError("--month 1…12 применяется только к --numbers")
+        del args[i:i + 2]
     if "--numbers" in args:
-        i = args.index("--numbers") + 1; nums = []
-        while i < len(args) and args[i].lstrip("-").isdigit() and not args[i].startswith("--"):
-            nums.append(int(args[i])); i += 1
-        r = cast_numbers(nums, month)
+        if args[0] != "--numbers":
+            raise cli_errors.InputError("ожидались --numbers и два или три числа")
+        r = cast_numbers([int(n) for n in args[1:]], month)
     elif "--time" in args:
-        i = args.index("--time"); y, m, d = map(int, args[i + 1].split("-")); h, mi = map(int, args[i + 2].split(":"))
+        minutes = "--minutes" in args
+        if minutes:
+            args.remove("--minutes")
         lunar = None
         if "--lunar" in args:
-            j = args.index("--lunar"); lunar = (int(args[j + 1]), int(args[j + 2]), int(args[j + 3]))
-        r = cast_time(y, m, d, h, mi, lunar=lunar, minutes_mode="--minutes" in args)
+            j = args.index("--lunar")
+            lunar = (int(args[j + 1]), int(args[j + 2]), int(args[j + 3]))
+            if not (1 <= lunar[0] <= 9999 and 1 <= lunar[1] <= 12 and 1 <= lunar[2] <= 30):
+                raise cli_errors.InputError("лунная дата: нужны год, месяц 1…12 и день 1…30")
+            del args[j:j + 4]
+        if len(args) != 3 or args[0] != "--time":
+            raise cli_errors.InputError("ожидается --time ГГГГ-ММ-ДД ЧЧ:ММ")
+        day, clock = parse_date(args[1]), parse_clock(args[2])
+        r = cast_time(day.year, day.month, day.day, clock.hour, clock.minute, lunar=lunar, minutes_mode=minutes)
     else:
         print("нужно --numbers N1 N2 [N3] или --time ГГГГ-ММ-ДД ЧЧ:ММ [--lunar Г М Д] [--minutes]", file=sys.stderr); return 2
     if json_mode:
@@ -363,5 +379,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import cli_errors
     cli_errors.run(main)

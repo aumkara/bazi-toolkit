@@ -7,8 +7,8 @@
 `_hd.json`, `_gene_keys.json`, `_tibetan.json`, при наличии `_time_window.json` / `_retro_signals.json`,
 и штамп `_engines.sha` (дата прогона + sha256 всех *.py).
 Скрипт (а) отбирает кандидатов — папки, где отпечаток изменившегося движка старый или штампа нет;
-(б) пересчитывает JSON ТЕКУЩИМ кодом с фиксацией даты (--as-of из сохранённого JSON — иначе любой профиль
-«разойдётся» назавтра) и сравнивает НАТАЛЬНЫЕ поля; (в) печатает, какие профили перегенерировать.
+(б) пересчитывает JSON текущим кодом с фиксацией даты (--as-of из сохранённого JSON) и сравнивает
+натальные поля, солнечную минуту, сохранённые даши, окно и ретро; (в) печатает, какие профили перегенерировать.
 
 Вход для пересчёта берётся из персиста правильно (правило profile3 «Куда сохранять»): настенное время и
 город — `_bazi.input.wall_time`/`city` (старые персисты без них — `birth_local` из `_hd.json`, город из имени
@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+from chart_input import format_offset
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -38,12 +39,17 @@ ENGINES = ["bazi.py", "jyotish.py", "hd.py", "gene_keys.py", "tibetan.py", "time
 # натальные поля для сравнения (пути через точку; списки сравниваются целиком)
 NATAL = {
     "_bazi.json": ["pillars", "day_master", "strength", "element_balance", "yongshen", "jishen",
-                   "yongshen_borderline", "kong_wang", "shensha", "interactions", "luck_pillars", "tiaohou", "ten_gods"],
-    "_jyotish.json": ["lagna", "moon_nakshatra", "grahas", "yogas", "house_lords"],
+                   "yongshen_borderline", "kong_wang", "shensha", "interactions", "luck_pillars", "tiaohou", "ten_gods",
+                   "geju", "boundary_warnings", "yongshen_alt", "yongshen_basis", "day_pillar", "kong_wang_active",
+                   "hongluan", "tianxi", "bazi_year", "bazi_month_number", "bazi_month_branch"],
+    "_jyotish.json": ["lagna", "moon_nakshatra", "grahas", "yogas", "house_lords",
+                      "tropical", "navamsa", "ayanamsa", "dasha_timeline"],
     "_hd.json": ["type", "authority", "profile", "defined_centers", "defined_channels", "incarnation_cross",
-                 "activations", "definition"],
-    "_gene_keys.json": ["spheres", "prime_gifts"],
-    "_tibetan.json": ["year_sign", "mewa", "forces", "parkha", "losar", "obstacle_year"],
+                 "activations", "definition", "phs", "definition_components", "fragile_activations",
+                 "convention_warnings", "open_centers", "profile_names", "strategy", "signature", "not_self_theme"],
+    "_gene_keys.json": ["spheres", "prime_gifts", "fragile_spheres", "sequences"],
+    "_tibetan.json": ["year_sign", "mewa", "forces", "parkha", "losar", "obstacle_year",
+                       "alt_if_before_losar", "losar_warning"],
 }
 
 
@@ -63,7 +69,8 @@ def stamped_fingerprints(folder):
     path = os.path.join(folder, "_engines.sha")
     if not os.path.exists(path):
         return None, None
-    lines = open(path, encoding="utf-8").read().splitlines()
+    with open(path, encoding="utf-8") as file:
+        lines = file.read().splitlines()
     date = lines[0].strip() if lines else "?"
     fps = {}
     for ln in lines[1:]:
@@ -79,8 +86,8 @@ def load(folder, name):
         return None
     with open(p, encoding="utf-8") as f:
         value = json.load(f)
-    if name in ("_time_window.json", "_retro_signals.json") and not isinstance(value, dict):
-        raise RuntimeError(f"{name}: сохранённый файл должен содержать JSON-объект, не null или список")
+    if not isinstance(value, dict) or not value or "error" in value:
+        raise RuntimeError(f"{name}: нужна непустая карта или результат без error")
     return value
 
 
@@ -131,7 +138,8 @@ def diff_paths(a, b, prefix="", out=None, limit=40):
         for i, (x, y) in enumerate(zip(a, b)):
             diff_paths(x, y, f"{prefix}[{i}].", out, limit)
     else:
-        if a != b and not (isinstance(a, float) and isinstance(b, float) and abs(a - b) < 1e-6):
+        if isinstance(a, bool) != isinstance(b, bool) or (
+                a != b and not (isinstance(a, float) and isinstance(b, float) and abs(a - b) < 1e-6)):
             out.append(f"~{prefix.rstrip('.')}: {a!r}→{b!r}")
     return out
 
@@ -153,6 +161,15 @@ def _natal_only(paths):
             continue
         out.append(ln)
     return out
+
+
+def _compare_fields(old, new, fields, out):
+    """Отличать отсутствующее поле от законного null в сохранённой карте."""
+    for key in fields:
+        if key in old and key in new:
+            diff_paths(old[key], new[key], f"{key}.", out)
+        elif key in old or key in new:
+            out.append(("+" if key in new else "-") + key)
 
 
 def window_command(saved, utc_offset=None):
@@ -182,7 +199,7 @@ def recheck(folder, verbose=False):
     date, wall, off, gender, city = birth_inputs(folder, bz, hd)
     if not (date and wall and gender):
         return "SKIP", [f"не хватает входа: date={date} wall={wall} gender={gender}"]
-    off_s = f"{off:+g}" if off is not None else None
+    off_s = format_offset(off) if off is not None else None
     changes = {}
     # bazi — как-of из сохранённого года (резолв Личуня внутри года устойчив вне граничных дней)
     cy = ((bz or {}).get("current_year") or {}).get("year")
@@ -198,15 +215,17 @@ def recheck(folder, verbose=False):
         if current != off:
             diff_paths(off, current, "input.utc_offset", d)
             corrected_offset = current
-            off_s = f"{current:+g}"
+            off_s = format_offset(current)
         # Старый движок выбирал полдень даже при повторе часа. Совпадение числа
         # с одним из вариантов не подтверждает выбор. Сама смена текста не важна.
         choices = new["input"].get("utc_offset_options")
         if choices and choices != bz["input"].get("utc_offset_options"):
             options = " или ".join(f"UTC{v:+g}" for v in choices)
             return "CHANGED", {"_bazi.json": [f"~input.utc_offset: {wall} повторяется, нужно уточнение: {options}"]}
-    for k in NATAL["_bazi.json"]:
-        diff_paths(bz.get(k), new.get(k), f"{k}.", d)
+    _compare_fields(bz, new, NATAL["_bazi.json"], d)
+    if city and "wall_time" in bz["input"]:
+        for key in ("time", "solar_date", "solar_day_shift"):
+            diff_paths(bz["input"].get(key), new["input"].get(key), f"input.{key}", d)
     d = _natal_only(d)
     # Исходники ретро сравниваются ПОСЛЕ фильтра метаданных: даже добавленная конвенция
     # должна помечать сохранённые вопросы устаревшими, а не исчезать как +conventions.*.
@@ -216,32 +235,30 @@ def recheck(folder, verbose=False):
         changes["_bazi.json"] = d
     # jyotish
     jy = load(folder, "_jyotish.json")
-    if jy and off_s and city:
+    if jy and not (off_s and city):
+        raise RuntimeError("_jyotish.json: для пересчёта необходимы город и смещение UTC")
+    if jy:
         from geo import resolve
         lat, lon = resolve(city)
-        das = jy.get("dasha_as_of")
+        das = jy.get("dasha_as_of_utc") or jy.get("dasha_as_of")
         cmd = ["jyotish.py", date, wall, str(lat), str(lon), off_s] + (["--as-of", das] if das else []) + ["--json"]
-        try:
-            new = run_json(cmd)
-            d = []
-            for k in NATAL["_jyotish.json"]:
-                diff_paths(jy.get(k), new.get(k), f"{k}.", d)
-            d = _natal_only(d)
-            if retro is not None:
-                for k in ("dasha_timeline", "conventions"):
-                    diff_paths(jy.get(k), new.get(k), f"{k}.", d)
-            if d:
-                changes["_jyotish.json"] = d
-        except RuntimeError as e:
-            changes["_jyotish.json"] = [f"пересчёт не удался: {e}"]
+        new = run_json(cmd)
+        d = []
+        _compare_fields(jy, new, NATAL["_jyotish.json"], d)
+        if das:
+            _compare_fields(jy, new, ("maha_dasha", "antar_dasha"), d)
+        d = _natal_only(d)
+        if retro is not None:
+            diff_paths(jy.get("conventions"), new.get("conventions"), "conventions.", d)
+        if d:
+            changes["_jyotish.json"] = d
     # hd / gene_keys — от даты запуска не зависят
     for name, script in (("_hd.json", "hd.py"), ("_gene_keys.json", "gene_keys.py")):
         old = load(folder, name)
         if old and off_s:
             new = run_json([script, date, wall, off_s, "--json"])
             d = []
-            for k in NATAL[name]:
-                diff_paths(old.get(k), new.get(k), f"{k}.", d)
+            _compare_fields(old, new, NATAL[name], d)
             d = _natal_only(d)
             if d:
                 changes[name] = d
@@ -251,8 +268,7 @@ def recheck(folder, verbose=False):
         ty = (tb.get("forces_year_relation") or {}).get("year")
         new = run_json(["tibetan.py", date] + (["--as-of", f"{ty}-07-01"] if ty else []) + ["--json"])
         d = []
-        for k in NATAL["_tibetan.json"]:
-            diff_paths(tb.get(k), new.get(k), f"{k}.", d)
+        _compare_fields(tb, new, NATAL["_tibetan.json"], d)
         d = _natal_only(d)
         if d:
             changes["_tibetan.json"] = d
@@ -411,7 +427,7 @@ def _test():
     saved["_bazi.json"] = copy.deepcopy(fresh["_bazi.json"])
     chk(check() == ("OK", {}), "подтверждённое смещение при повторе часа воспроизводится")
     with tempfile.TemporaryDirectory(prefix="recheck-null-test-") as folder:
-        for name in ("_time_window.json", "_retro_signals.json"):
+        for name in (*NATAL, "_time_window.json", "_retro_signals.json"):
             chk(load(folder, name) is None, f"отсутствующий {name} допустим для легаси")
             with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
                 json.dump(None, f)
@@ -452,10 +468,10 @@ def main():
             superseded.append(f)
             continue
         date, fps = stamped_fingerprints(f)
-        if fps is None:
+        if not fps:
             reason = "без штампа"
         else:
-            changed = sorted(k for k, v in fps.items() if k in cur and cur[k] != v)
+            changed = sorted(k for k in cur.keys() | fps.keys() if fps.get(k) != cur.get(k))
             reason = f"штамп {date}, изменились: {', '.join(changed)}" if changed else None
         if reason is None and not do_all:
             uptodate.append(f)
@@ -487,7 +503,7 @@ def main():
     for f, details in skipped:
         print(f"  – {name(f)}: {details[0]}")
     if stale:
-        print("Перегенерировать чтения с расхождениями в натальных полях (profile3 «Куда сохранять», п. (б)); "
+        print("Перепроверить чтения с расхождениями (profile3 «Куда сохранять», п. (б)); "
               "затронутые файлы — те, где лежат изменившиеся поля.")
     return 1 if errors else (3 if stale else 0)
 

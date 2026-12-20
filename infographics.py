@@ -854,7 +854,7 @@ def rashi_chart_svg(d):
     # центр 2×2 — сводка (по одному факту на клетку)
     info = [((1, 1), "Лагна", lagna_r), ((1, 2), "Луна", moon_r),
             ((2, 1), "D9-Лагна", d.get("navamsa", {}).get("lagna_rashi", "")),
-            ((2, 2), "Маха-даша", d.get("maha_dasha", {}).get("lord", ""))]
+            ((2, 2), "Маха-даша", (d.get("maha_dasha") or {}).get("lord", "—"))]
     for (r, c), lab, val in info:
         cx, cyy = gx + c * cell + cell / 2, gy + r * cell
         p.append(f'<text x="{cx:.0f}" y="{cyy+34}" font-size="8.5" text-anchor="middle" fill="#999">{_esc(lab)}</text>')
@@ -870,14 +870,16 @@ GRAHA_COLOR = {"Солнце": "#d98c3f", "Луна": "#9aa6b0", "Марс": "#d
 def dasha_timeline_svg(d):
     """Лента маха-даш (Вимшоттари): большие периоды жизни под управлением планет, текущий подсвечен."""
     tl = d.get("dasha_timeline", [])
-    cur_lord = d.get("maha_dasha", {}).get("lord"); cur_from = d.get("maha_dasha", {}).get("from")
+    current = d.get("maha_dasha") or {}
+    cur_lord, cur_from = current.get("lord"), current.get("from")
     as_of_y = (d.get("dasha_as_of", "") or "")[:4]
     n, cw, pad, ctop, ch = max(1, len(tl)), 64, 16, 64, 80
     W, H = pad * 2 + n * cw, ctop + ch + 14
     p = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
          f'font-family="-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="Маха-даши">']
     p.append(f'<text x="{pad}" y="22" font-size="15" font-weight="700" fill="#1a1a1a">Маха-даши (Вимшоттари) — периоды жизни</text>')
-    p.append(f'<text x="{pad}" y="40" font-size="10.5" fill="#666">каждый блок — большой период под планетой-управителем · ▲ сейчас</text>')
+    marker = "▲ на дату расчёта" if current else "дата расчёта вне шкалы"
+    p.append(f'<text x="{pad}" y="40" font-size="10.5" fill="#666">каждый блок — большой период под планетой-управителем · {marker}</text>')
     if not tl:
         p.append(f'<text x="{W/2:.0f}" y="{ctop+30}" font-size="11" text-anchor="middle" fill="#888">нет данных</text>')
         p.append('</svg>'); return "\n".join(p)
@@ -906,17 +908,17 @@ def jy_demo_md(d):
              f"**{d.get('moon_nakshatra', {}).get('nakshatra')}**.\n")
     o.append("## Карта раши (D-1)")
     o.append(_block(rashi_chart_svg(d)))
-    md = d.get("maha_dasha", {}); ad = d.get("antar_dasha", {})
+    md, ad = d.get("maha_dasha"), d.get("antar_dasha") or {}
+    period = (f"Маха-даша **{md['lord']}** ({md['from'][:4]}–{md['to'][:4]}), "
+              f"антар **{ad.get('lord', '—')}**." if md else "Дата расчёта вне шкалы даш.")
     o.append("*Как читать:* южноиндийская карта — 12 знаков на фиксированных местах, планеты стоят в своих "
              "знаках (Со=Солнце, Лу=Луна, Ма=Марс, Ме=Меркурий, Юп=Юпитер, Ве=Венера, Са=Сатурн, Ра=Раху, "
              "Ке=Кету). Цифра в углу — номер дома от Лагны. «Λ» — восходящий знак. "
-             f"Период сейчас: маха-даша **{md.get('lord')}** ({md.get('from','')[:4]}–{md.get('to','')[:4]}), "
-             f"антар **{ad.get('lord')}**. [факт] — позиции из эфемерид (аянамша Лахири).\n")
+             f"{period} [факт] — позиции из эфемерид (аянамша Лахири).\n")
     o.append("## Периоды жизни: маха-даши (Вимшоттари)")
     o.append(_block(dasha_timeline_svg(d)))
     o.append("*Как читать:* жизнь делится на большие периоды (маха-даши) под управлением планет, по кругу. "
-             f"Сейчас — **{md.get('lord')}** ({md.get('from','')[:4]}–{md.get('to','')[:4]}), внутри антар-даша "
-             f"**{ad.get('lord') if ad else '—'}**. Что было и что впереди — видно слева и справа. "
+             f"{period} "
              "[факт] — Вимшоттари от накшатры Луны.\n")
 
     o.append(f"> ⚠ Конвенции: {d.get('conventions')}\n")

@@ -21,6 +21,8 @@ import os
 import subprocess
 import sys
 from typing import Any, Literal, get_args
+from chart_input import checked_offset, format_offset, parse_clock, parse_date
+from cli_errors import InputError
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
@@ -58,8 +60,19 @@ def _run(script: str, args: list[str]) -> dict[str, Any]:
 def _tz_args(city: str | None, utc_offset: float | None) -> list[str]:
     args = ["--city", city] if city else []
     if utc_offset is not None:
-        args.append(f"UTC{utc_offset:+g}")
+        args.append("UTC" + format_offset(utc_offset))
     return args
+
+
+def _moment_args(value):
+    """Момент MCP обязателен: никакие его части не должны стать флагами CLI."""
+    try:
+        day, clock = value.split()
+        parse_date(day)
+        parse_clock(clock)
+    except (ValueError, InputError, AttributeError) as exc:
+        raise InputError("datetime_local — нужны действительные дата и время «ГГГГ-ММ-ДД ЧЧ:ММ»") from exc
+    return [day, clock]
 
 
 # ── инструменты (чистые функции — их же дёргает --selftest) ───────────────────────────────────────
@@ -75,6 +88,16 @@ def bazi_chart(date: str, time: str | None = None, *, gender: Gender, city: str 
         return {"error": "gender: укажи пол М или Ж", "kind": "input"}
     if not city and utc_offset is None:
         return {"error": "нужен city или utc_offset — без пояса Ба Цзы не считаем (issue #9)", "kind": "input"}
+    try:
+        parse_date(date)
+        if time is not None:
+            parse_clock(time)
+        if as_of is not None:
+            parse_date(as_of)
+        if utc_offset is not None:
+            checked_offset(utc_offset)
+    except (ValueError, InputError) as exc:
+        return {"error": str(exc), "kind": "input"}
     args = [date] + ([time] if time else []) + [gender] + _tz_args(city, utc_offset) + (["--as-of", as_of] if as_of else [])
     return _run("bazi.py", args)
 
@@ -86,19 +109,31 @@ def historical_utc_offset(city: str, date: str, time: str | None = None,
     from geo import resolve
     from timezones import historical_utc_offset as offset_at, resolve_city
     try:
-        y, m, d = map(int, date.split("-"))
-        hh, mm = map(int, time.split(":")) if time is not None else (None, 0)
-        off, note = offset_at(city, y, m, d, hh, mm, utc_offset=utc_offset)
+        if utc_offset is not None:
+            checked_offset(utc_offset)
+        day = parse_date(date)
+        clock = parse_clock(time) if time is not None else None
+        hh, mm = (clock.hour, clock.minute) if clock else (None, 0)
+        off, note = offset_at(city, day.year, day.month, day.day, hh, mm, utc_offset=utc_offset)
         city, _ = resolve_city(city)
         lat, lon = resolve(city)
-    except (ValueError, LookupError) as exc:
+    except (ValueError, LookupError, OverflowError, InputError) as exc:
         return {"error": str(exc), "kind": "input"}
     return {"city": city, "utc_offset": off, "note": note, "lat": lat, "lon": lon}
 
 
 def _place(city, date, time, lat, lon, utc_offset):
     """city → (lat, lon, utc_offset, tz_note) через historical_utc_offset; без city — как передано."""
+    try:
+        parse_date(date)
+        parse_clock(time)
+        if utc_offset is not None:
+            checked_offset(utc_offset)
+    except (InputError, ValueError) as exc:
+        return None, None, None, str(exc)
     if city:
+        if lat is not None or lon is not None:
+            return None, None, None, "выбери city либо координаты lat и lon"
         r = historical_utc_offset(city, date, time, utc_offset)
         if "error" in r:
             return None, None, None, r["error"]
@@ -116,11 +151,15 @@ def jyotish_chart(date: str, time: str, lat: float | None = None, lon: float | N
                   city: str | None = None, as_of: str | None = None) -> dict[str, Any]:
     """Джйотиш: Лагна, 9 грах по раши/накшатрам/домам, Вимшоттари даша, йоги, тропический «западный взгляд».
     Лахири, знаковые дома, средний Раху (conventions в ответе). Место: city (исторический пояс + координаты из базы)
-    или lat/lon/utc_offset явно. При повторе часа передай и city, и utc_offset."""
+    или lat/lon/utc_offset явно. При повторе часа передай и city, и utc_offset.
+    as_of: ГГГГ-ММ-ДД (00:00 UTC) или момент ISO 8601 с T. Вне шкалы обе даши равны null."""
     lat, lon, utc_offset, note = _place(city, date, time, lat, lon, utc_offset)
-    if lat is None or utc_offset is None:
+    if lat is None or lon is None or utc_offset is None:
         return {"error": note or "нужны city или lat+lon+utc_offset", "kind": "input"}
-    return _with_tz_note(_run("jyotish.py", [date, time, str(lat), str(lon), f"{utc_offset:+g}"] + (["--as-of", as_of] if as_of else [])), note)
+    args = [date, time, str(lat), str(lon), format_offset(utc_offset)]
+    if as_of is not None:
+        args.extend(["--as-of", as_of])
+    return _with_tz_note(_run("jyotish.py", args), note)
 
 
 def human_design_chart(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
@@ -129,7 +168,7 @@ def human_design_chart(date: str, time: str, utc_offset: float | None = None, ci
     _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
         return {"error": note or "нужны city или utc_offset", "kind": "input"}
-    return _with_tz_note(_run("hd.py", [date, time, f"{utc_offset:+g}"]), note)
+    return _with_tz_note(_run("hd.py", [date, time, format_offset(utc_offset)]), note)
 
 
 def gene_keys_profile(date: str, time: str, utc_offset: float | None = None, city: str | None = None) -> dict[str, Any]:
@@ -138,7 +177,7 @@ def gene_keys_profile(date: str, time: str, utc_offset: float | None = None, cit
     _, _, utc_offset, note = _place(city, date, time, None, None, utc_offset)
     if utc_offset is None:
         return {"error": note or "нужны city или utc_offset", "kind": "input"}
-    return _with_tz_note(_run("gene_keys.py", [date, time, f"{utc_offset:+g}"]), note)
+    return _with_tz_note(_run("gene_keys.py", [date, time, format_offset(utc_offset)]), note)
 
 
 def bazi_find_dates(year_pillar: str, month_pillar: str, day_pillar: str, hour_pillar: str | None = None,
@@ -146,8 +185,15 @@ def bazi_find_dates(year_pillar: str, month_pillar: str, day_pillar: str, hour_p
     """Обратный поиск по столпам Ба Цзы (ректификация): даты (и двухчасовые окна, если дан час), когда бывают
     заданные 干支 — год каждые 60 лет, месяц по точным 节, день по 60-дневному циклу. Несогласованные столпы
     (五虎遁/五鼠遁) → пустой список с причиной. Столпы — иероглифами, например «庚午» «辛巳» «庚辰» «癸未»."""
-    args = [year_pillar, month_pillar, day_pillar] + ([hour_pillar] if hour_pillar else []) + \
-           ["--from", str(year_from), "--to", str(year_to), f"UTC{utc_offset:+g}"]
+    args = [year_pillar, month_pillar, day_pillar]
+    if hour_pillar is not None:
+        args.append(hour_pillar)
+    if any(len(pillar) != 2 for pillar in args):
+        return {"error": "каждый столп задаётся двумя иероглифами", "kind": "input"}
+    try:
+        args.extend(["--from", str(year_from), "--to", str(year_to), "UTC" + format_offset(utc_offset)])
+    except InputError as exc:
+        return {"error": str(exc), "kind": "input"}
     return _run("bazi_reverse.py", args)
 
 
@@ -161,10 +207,12 @@ def qimen_board(datetime_local: str, utc_offset: float, method: str = "chaibu") 
     """Ци Мэнь Дунь Цзя: доска 9 дворцов на момент (时家, 转盘) — 地盘/天盘/九星/八门/八神, 值符/值使;
     meta.conventions. datetime_local — «ГГГГ-ММ-ДД ЧЧ:ММ»; method — chaibu (拆补, сверен с kinqimen) | zhirun
     (置闰 超神接气; в ответе meta.ju_term и meta.chaojie)."""
-    parts = datetime_local.split()
-    if len(parts) != 2:
-        return {"error": "datetime_local — «ГГГГ-ММ-ДД ЧЧ:ММ» (дата и время через пробел)", "kind": "input"}
-    return _run("qimen.py", [*parts, f"UTC{utc_offset:+g}", "--method", method])
+    try:
+        parts = _moment_args(datetime_local)
+        zone = "UTC" + format_offset(utc_offset)
+    except InputError as exc:
+        return {"error": str(exc), "kind": "input"}
+    return _run("qimen.py", [*parts, zone, "--method", method])
 
 
 def ziwei_chart(lunar_year: int, lunar_month: int, lunar_day: int, hour: int, gender: Gender) -> dict[str, Any]:
@@ -181,16 +229,20 @@ def meihua_cast(numbers: list[int] | None = None, datetime_local: str | None = N
     """Мэй Хуа И Шу (梅花易数): гексаграмма по 2–3 числам (numbers) ИЛИ по моменту datetime_local «ГГГГ-ММ-ДД ЧЧ:ММ»
     (лунная дата — lunar-python, либо lunar=[год, месяц, день] явно). Отдаёт 本卦/变卦/互卦/错卦/综卦, 动爻, 体/用 и их
     отношение, 卦气 (month — лунный месяц для расчёта по числам). minutes_mode — современное расширение (помечается)."""
-    if numbers:
-        args = ["--numbers", *map(str, numbers)] + (["--month", str(month)] if month else [])
+    if numbers is not None:
+        if datetime_local is not None or lunar is not None or minutes_mode:
+            return {"error": "выбери числа либо расчёт по моменту", "kind": "input"}
+        args = ["--numbers", *map(str, numbers)] + (["--month", str(month)] if month is not None else [])
     elif datetime_local:
-        parts = datetime_local.split()
-        if len(parts) != 2:
-            return {"error": "datetime_local — «ГГГГ-ММ-ДД ЧЧ:ММ» (дата и время через пробел)", "kind": "input"}
-        d, t = parts
+        if month is not None or (lunar is not None and len(lunar) != 3):
+            return {"error": "для момента допустима лунная дата [год, месяц, день]", "kind": "input"}
+        try:
+            d, t = _moment_args(datetime_local)
+        except InputError as exc:
+            return {"error": str(exc), "kind": "input"}
         args = ["--time", d, t] + (["--lunar", *map(str, lunar)] if lunar else []) + (["--minutes"] if minutes_mode else [])
     else:
-        return {"error": "нужны numbers или datetime_local"}
+        return {"error": "нужны numbers или datetime_local", "kind": "input"}
     return _run("meihua.py", args)
 
 
@@ -316,8 +368,9 @@ def _selftest_protocol() -> bool:
             chk(r.is_error and "не найден" in r.content[0].text, f"MCP неизвестный город → isError=true: {r.content[0].text[:50]}")
             r = await client.call_tool("qimen_board", {"datetime_local": "2026-04-08 14:30", "utc_offset": 5.5})
             chk(not r.is_error and (r.structured_content or {}).get("input", {}).get("utc_offset") == 5.5, "MCP qimen_board с дробным поясом UTC+5.5 считается")
-            r = await client.call_tool("qimen_board", {"datetime_local": "без-времени", "utc_offset": 3})
-            chk(r.is_error and "ГГГГ-ММ-ДД" in r.content[0].text, f"MCP кривая дата → isError=true с подсказкой формата: {r.content[0].text[-45:]}")
+            for moment in ("без-времени", "abc def", "2026-04-08 1430", "--json --json"):
+                r = await client.call_tool("qimen_board", {"datetime_local": moment, "utc_offset": 3})
+                chk(r.is_error and "ГГГГ-ММ-ДД" in r.content[0].text, f"MCP неверный момент {moment!r} → isError=true")
         # настоящий процесс по stdio: stdout сервера чист для протокола, запуск и завершение проходят штатно
         async with Client(StdioServerParameters(command=PY, args=[os.path.abspath(__file__)], cwd=DIR)) as client:
             tools = (await client.list_tools()).tools

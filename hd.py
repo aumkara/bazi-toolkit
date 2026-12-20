@@ -31,6 +31,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 import ephem_core as ec
+from chart_input import birth_utc, format_offset
 
 # ── выверенное колесо ───────────────────────────────────────────────────────
 WHEEL = [41, 19, 13, 49, 30, 55, 37, 63, 22, 36, 25, 17, 21, 51, 42, 3,
@@ -490,35 +491,15 @@ def _test():
     return ok
 
 
-def _cli_tz(args, usage):
-    """Оффсет UTC — ОБЯЗАТЕЛЬНЫЙ аргумент: пропавший/незамещённый $OFFSET раньше
-    молча давал карту в UTC+0 при exit 0. Мусор/плейсхолдер → stderr + exit 2.
-    Формы: «+3», «-5», «+-5», «8.5», «UTC+4»; дробные (Сеул +8.5) законны."""
-    cands = [a for a in args if not a.startswith("--")]
-    if len(cands) != 1:
-        what = ("оффсет UTC не передан" if not cands
-                else f"ожидал один оффсет UTC, получил: {' '.join(cands)}")
-        sys.stderr.write(f"{usage}\nОШИБКА: {what}\n")
-        sys.exit(2)
-    try:
-        return float(cands[0].upper().replace("UTC", "", 1).replace("+", ""))
-    except ValueError:
-        sys.stderr.write(f"{usage}\nОШИБКА: не разобрал оффсет UTC из «{cands[0]}» — "
-                         "незамещённый плейсхолдер?\n")
-        sys.exit(2)
-
-
 def _cli():
     _USAGE = ("hd.py YYYY-MM-DD HH:MM ОФФСЕТ [--json] | hd.py --test   "
               "(оффсет UTC обязателен: +3, -5, 8.5, UTC+4)")
-    if "--test" in sys.argv:
+    if sys.argv[1:] == ["--test"]:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 4:
         import json
-        tz = _cli_tz(sys.argv[3:], _USAGE)
-        d = datetime.fromisoformat(f"{sys.argv[1]} {sys.argv[2]}")
-        dt_utc = d.replace(tzinfo=timezone(__import__("datetime").timedelta(hours=tz))).astimezone(timezone.utc)
-        ch = build_chart(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{tz:+g}"})
+        dt_utc, tz = birth_utc(sys.argv[1], sys.argv[2], sys.argv[3:])
+        ch = build_chart(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{format_offset(tz)}"})
         if "--json" in sys.argv:
             print(json.dumps(ch, ensure_ascii=False, indent=2))
         else:

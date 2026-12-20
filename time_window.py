@@ -7,8 +7,6 @@ time_window.py ГГГГ-ММ-ДД ЧЧ:ММ ШИРОТА ДОЛГОТА ОФФС
 time_window.py --test
 """
 import json
-import math
-import re
 import sys
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -17,6 +15,7 @@ import bazi  # ephemeris внутри обеспечивает общий бут
 import cli_errors
 import hd
 import jyotish
+from chart_input import checked_offset, coordinates, parse_clock, parse_date, parse_offset
 from timezones import true_solar_datetime
 
 
@@ -39,7 +38,7 @@ HONESTY_NOTE = (
     "а не точные секунды перехода. null означает отсутствие найденного перехода в пределах "
     "span_minutes, а не неограниченную устойчивость. Проверены только перечисленные показатели; "
     "линии, сферы, месячный и годовой столпы сюда не входят. Солнечная поправка Ба Цзы — "
-    "из timezones.py, с его приближением уравнения времени."
+    "из timezones.py, уравнение времени Swiss Ephemeris на каждый проверенный момент UTC."
 )
 
 
@@ -115,12 +114,8 @@ def _validate(wall, lat, lon, offset, span):
     # Moshier в ephem_core работает до 3000 года; нужен запас для сетки и точки Дизайна.
     if not 2 <= wall.year <= 2999:
         raise cli_errors.InputError("год должен быть от 2 до 2999 (диапазон движков с запасом для сетки)")
-    for value, low, high, label in ((lat, -90, 90, "широта"), (lon, -180, 180, "долгота"),
-                                    (offset, -24, 24, "оффсет UTC")):
-        if not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise cli_errors.InputError(f"{label}: нужно конечное число")
-        if not low <= value <= high or (label != "долгота" and value in (low, high)):
-            raise cli_errors.InputError(f"{label}: вне допустимого диапазона {low}…{high}")
+    coordinates(lat, lon)
+    checked_offset(offset)
     if isinstance(span, bool) or not isinstance(span, int) or not 10 <= span <= 360:
         raise cli_errors.InputError("--span должен быть целым числом от 10 до 360 минут")
 
@@ -187,11 +182,9 @@ def parse_args(args):
         if len(args) != 5:
             raise cli_errors.InputError(__doc__.splitlines()[2])
         date, time, lat, lon, offset = args
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not re.fullmatch(r"\d{2}:\d{2}", time):
-            raise cli_errors.InputError("ожидались дата ГГГГ-ММ-ДД и время ЧЧ:ММ")
-        wall = datetime.fromisoformat(f"{date} {time}")
+        wall = datetime.combine(parse_date(date), parse_clock(time))
         lat, lon = float(lat), float(lon)
-        offset = float(offset.upper().removeprefix("UTC").removeprefix("+"))
+        offset = parse_offset(offset)
     except (ValueError, IndexError, OverflowError) as exc:
         raise cli_errors.InputError("неверная дата, время, координаты, пояс или --span") from exc
     _validate(wall, lat, lon, offset, span)
