@@ -18,6 +18,8 @@ import sys
 import warnings
 from datetime import date
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -28,11 +30,7 @@ try:
         warnings.simplefilter("ignore")
         import dashaflow
 except ImportError:
-    if "--require" in sys.argv:
-        print("verify_vs_dashaflow: dashaflow не установлен (pip install dashaflow) — оракул обязателен, exit 2")
-        sys.exit(2)
-    print("verify_vs_dashaflow: dashaflow не установлен — оракул пропущен (pip install dashaflow, чтобы включить)")
-    sys.exit(0)
+    skip_oracle("dashaflow не установлен", "pip install dashaflow")
 
 SIGNS = {"Aries": "Овен", "Taurus": "Телец", "Gemini": "Близнецы", "Cancer": "Рак", "Leo": "Лев", "Virgo": "Дева",
          "Libra": "Весы", "Scorpio": "Скорпион", "Sagittarius": "Стрелец", "Capricorn": "Козерог",

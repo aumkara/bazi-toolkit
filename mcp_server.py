@@ -331,7 +331,10 @@ def _selftest_protocol() -> bool:
         import anyio
         from mcp import Client, StdioServerParameters
     except ImportError:
-        print("~ пакет mcp не установлен — проверка по протоколу пропущена (pip install 'mcp>=2')")
+        from check_status import report_skip
+        reason = "пакет mcp недоступен — проверка по протоколу пропущена"
+        print(f"~ {reason} (pip install 'mcp>=2')")
+        report_skip(reason, partial=True)
         return True
     import logging
     logging.getLogger("mcp").setLevel(logging.WARNING)   # ожидаемые отказы инструментов не шумят в выводе проверки

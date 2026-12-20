@@ -27,6 +27,8 @@ import random
 import subprocess
 import sys
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -44,11 +46,7 @@ try:
         sys.path.insert(0, os.path.dirname(_pkg.__file__))
         kinqimen = importlib.import_module("kinqimen.kinqimen")
 except ImportError:
-    if "--require" in sys.argv:
-        print("verify_vs_kinqimen: kinqimen/sxtwl не установлены — оракул обязателен, exit 2")
-        sys.exit(2)
-    print("verify_vs_kinqimen: kinqimen/sxtwl не установлены — оракул пропущен")
-    sys.exit(0)
+    skip_oracle("kinqimen/sxtwl не установлены")
 
 TRI = {"坎": "坎", "艮": "艮", "震": "震", "巽": "巽", "离": "離", "坤": "坤", "兑": "兌", "乾": "乾"}
 GATE = {"休门": "休", "生门": "生", "伤门": "傷", "杜门": "杜", "景门": "景", "死门": "死", "惊门": "驚", "开门": "開"}

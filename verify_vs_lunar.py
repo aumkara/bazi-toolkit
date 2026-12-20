@@ -21,14 +21,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from check_status import skip_oracle
+
 try:
     from lunar_python import Solar
 except ImportError:
-    if "--require" in sys.argv:
-        print("verify_vs_lunar: lunar_python не установлен (pip install lunar-python) — оракул обязателен, exit 2")
-        sys.exit(2)
-    print("verify_vs_lunar: lunar_python не установлен — оракул пропущен (pip install lunar-python, чтобы включить)")
-    sys.exit(0)
+    skip_oracle("lunar_python не установлен", "pip install lunar-python")
 
 import bazi
 

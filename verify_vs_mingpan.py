@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import sys
 
+from check_status import report_skip, skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -35,12 +37,6 @@ GATE_T = {"休門": "休门", "生門": "生门", "傷門": "伤门", "杜門": 
 STAR_T = {"天衝": "天冲", "天沖": "天冲", "天輔": "天辅"}
 SPIRIT_T = {"螣蛇": "腾蛇", "騰蛇": "腾蛇", "太陰": "太阴"}
 SPIRIT_ALIAS = {"勾陈": "白虎", "朱雀": "玄武"}   # 阳遁-имена 勾陈/朱雀 (наши и kinqimen) = 白虎/玄武 (mingpan, Ciallo)
-
-
-def skip(msg):
-    if "--require" in sys.argv:
-        print(f"verify_vs_mingpan: {msg} — оракул обязателен, exit 2"); sys.exit(2)
-    print(f"verify_vs_mingpan: {msg} — оракул пропущен"); sys.exit(0)
 
 
 def hex_from_name(name):
@@ -161,7 +157,9 @@ async def main_async(n, seed):
             else:
                 if "--require" in sys.argv:
                     raise RuntimeError("lunar-python не установлен: проверка по моменту обязательна")
-                print("   ~ lunar-python не установлен — 時間起卦 не сверялось")
+                reason = "lunar-python не установлен — 時間起卦 не сверялось"
+                print(f"   ~ {reason}")
+                report_skip(reason, partial=True)
             # 3. 奇门 拆补
             for _ in range(n):
                 y, m, d, h, mi = rnd.randint(1950, 2040), rnd.randint(1, 12), rnd.randint(1, 28), rnd.choice(range(1, 23, 2)), rnd.choice([10, 30, 50])
@@ -217,11 +215,11 @@ def compare_meihua(o, t):
 
 def main():
     if not shutil.which("npx"):
-        skip("npx (node) не найден")
+        skip_oracle("npx (node) не найден")
     try:
         import mcp  # noqa: F401
     except ImportError:
-        skip("пакет mcp не установлен (requirements-dev)")
+        skip_oracle("пакет mcp не установлен (requirements-dev)")
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     n = int(args[0]) if args else 60
     if n < 1:

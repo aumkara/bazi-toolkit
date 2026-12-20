@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Tim
 # check_all.sh — ОДНА кнопка: все самопроверки проекта разом.
-# Гонять после ЛЮБОЙ правки кода (и перед выверкой скиллов). Всё зелёное ⇒ числам можно доверять.
+# Гонять после ЛЮБОЙ правки кода (и перед выверкой скиллов).
 # Состав — см. вызовы run ниже: окружение и скиллы, golden и кросс-тождества движков, --test калькуляторов, отчёт,
 # веб, MCP по протоколу, формат ошибок CLI, гейт утечек, внешние оракулы. Оракул без установленной библиотеки
-# пропускается с кодом 0 (пропуск ≠ сверка; CI требует их флагом --require). Выход 0 = всё зелёное; 1 = есть FAIL.
+# пропускается с кодом 0. Выход 0 = нет FAIL (возможны SKIP); 1 = есть FAIL; 2 = неверный аргумент.
 # Использование:  bash check_all.sh [--network]
 #   --network (или BAZI_NETWORK_CHECKS=1) — дополнительно три сверки, которые СКАЧИВАЮТ И ВЫПОЛНЯЮТ сторонний код
 #   (Ciallo под node, mingpan через npx, Numerologist с GitHub). Без флага они не запускаются вовсе: обычная
@@ -22,19 +22,43 @@ done
 export PYTHONDONTWRITEBYTECODE=1
 PY=".venv/bin/python"; [ -x "$PY" ] || PY=python3
 
-fail=0; net_skipped=0
+pass=0; fail=0; skip=0
+details=()
+skip_step() {
+  skip=$((skip + 1))
+  details+=("SKIP: $1 — $2")
+}
 run() { # run <ярлык> <команда...>
+  local name="${1%% — *}" note="" code=0
   echo ""
   echo "──────── $1"
   shift
-  "$@" || { echo "✗ FAIL: $*"; fail=1; }
-}
+  if [ "$1" = "$PY" ]; then
+    # check_status.py пишет причину на fd 3. Обычный stdout через fd 4 идёт
+    # сразу на экран, stderr не перенаправляем. Текст лога на счётчики не влияет.
+    note=$(BAZI_CHECK_STEP="$2" "$@" 3>&1 >&4 4>&-) || code=$?
+  else
+    "$@" || code=$?
+  fi
+  if [ "$code" -ne 0 ]; then
+    echo "✗ FAIL: $* (код $code)"
+    fail=$((fail + 1))
+    details+=("FAIL: $name — код $code")
+  elif [[ "$note" == "SKIP "* ]]; then
+    skip_step "$name" "${note#SKIP }"
+  else
+    pass=$((pass + 1))
+  fi
+  if [[ "$note" == "PARTIAL "* ]]; then
+    details+=("Частично: $name — ${note#PARTIAL }")
+  fi
+} 4>&1
 run_net() { # run_net <ярлык> <команда...> — сверка скачивает и выполняет сторонний код: только с --network
   if [ "$NETWORK" = 1 ]; then run "$@"; return; fi
   echo ""
   echo "──────── $1"
   echo "~ не запускалась: сверка скачивает и выполняет сторонний код — включается флагом --network"
-  net_skipped=$((net_skipped + 1))
+  skip_step "${1%% — *}" "загрузка и запуск стороннего кода отключены (нужен --network)"
 }
 
 # окружение: swisseph обязан быть в .venv (issue #6) — иначе движки честно откажутся считать
@@ -85,6 +109,7 @@ run "verify_all — чистый тест движков (golden + кросс-т
 run "Ба Цзы — полночь, солнечные термины, перевод часов и повтор стволов" "$PY" test_bazi.py
 run "Границы календаря, обратный поиск, время Ци Мэнь и подпериоды Джйотиш" "$PY" test_calculations.py
 run "Mingpan и Numerologist — форматы, кеш и обработка ошибок без сети" "$PY" test_oracles.py
+run "check_all — счётчики, причины пропусков и коды выхода без сети" "$PY" test_check_all.py
 run "timezones --test — исторические оффсеты (якоря Wikipedia/IANA)" "$PY" timezones.py --test
 run "time_window --test — устойчивость показателей к минуте рождения" "$PY" time_window.py --test
 run "retro_signals --test — кандидаты вопросов о прошлом с основаниями из JSON" "$PY" retro_signals.py --test
@@ -100,7 +125,8 @@ run "web --selftest — локальная веб-версия: карта = baz
 run "fact_check_reading --test — сверка фактов чтения с JSON (самопроверка)" "$PY" fact_check_reading.py --test
 run "mcp_server --selftest — инструменты MCP: функции, протокол в памяти и по stdio (isError, схемы)" "$PY" mcp_server.py --selftest
 run "verify_honesty_map — карта honesty-полей скилла = фактический вывод движков" "$PY" verify_honesty_map.py
-run "check_public — гейт утечек: пути, email, токены, личные чтения (самопроверка + дерево)" sh -c "\"$PY\" check_public.py --test && \"$PY\" check_public.py"
+run "check_public --test — самопроверка поиска утечек" "$PY" check_public.py --test
+run "check_public — проверка дерева: пути, email, токены, личные чтения" "$PY" check_public.py
 # внешние оракулы (issue #17): пропуск, если библиотека не установлена; FAIL только на настоящих расхождениях
 run "verify_vs_lunar — оракул lunar-python: 4 столпа Ба Цзы (пропуск, если не установлен)" "$PY" verify_vs_lunar.py 120
 run "verify_vs_iztro — оракул x-iztro: карта 紫微 (пропуск, если не установлен)"     "$PY" verify_vs_iztro.py 40
@@ -125,10 +151,9 @@ run "verify_vs_dashaflow — оракул dashaflow: Лагна/грахи/на�
 
 echo ""
 echo "════════════════════════════════════════════════"
-[ "$net_skipped" -eq 0 ] || echo "~ сверок со сторонним кодом из сети не запускалось: $net_skipped (включить: bash check_all.sh --network)"
-if [ "$fail" -eq 0 ]; then
-  echo "✓ CHECK_ALL: всё зелёное ($(date +%F))"
-else
-  echo "✗ CHECK_ALL: есть FAIL — не интерпретируй сломанное, чини"
+if [ "${#details[@]}" -gt 0 ]; then
+  printf '  %s\n' "${details[@]}"
 fi
-exit "$fail"
+echo "CHECK_ALL: $pass PASS / $fail FAIL / $skip SKIP (всего шагов: $((pass + fail + skip)))"
+[ "$fail" -eq 0 ] || exit 1
+exit 0

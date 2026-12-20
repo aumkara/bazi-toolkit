@@ -328,7 +328,10 @@ def _test():
         r2 = cast_time(2026, 4, 8, 14, 30)
         chk(r2["input"]["lunar"]["year_branch"] == "午", f"lunar-python: 2026-04-08 → лунная {r2['input']['lunar']['year']}-{r2['input']['lunar']['month']}-{r2['input']['lunar']['day']}, год 午")
     except ImportError:
-        print("[SKIP] lunar-python не установлен — --time без --lunar не проверялся")
+        from check_status import report_skip
+        reason = "lunar-python не установлен — --time без --lunar не проверялся"
+        print(f"[SKIP] {reason}")
+        report_skip(reason, partial=True)
     print("meihua --test:", "ЗЕЛЁНО ✓" if ok else "КРАСНОЕ ✗")
     return 0 if ok else 1
 

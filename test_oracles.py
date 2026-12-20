@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import verify_vs_mingpan as mingpan
 import verify_vs_numerologist as numerologist
+from check_status import report_skip
 
 
 class MingpanTests(unittest.TestCase):
@@ -42,8 +43,11 @@ class MingpanTests(unittest.TestCase):
             with self.subTest(board=board), self.assertRaises(ValueError):
                 mingpan.checked_qimen(board)
 
-    @unittest.skipUnless(find_spec("mcp"), "нужен Python SDK MCP 2.x")
     def test_mcp_result(self):
+        if not find_spec("mcp"):
+            reason = "для проверки ответа MCP нужен Python SDK MCP 2.x"
+            report_skip(reason, partial=True)
+            self.skipTest(reason)
         from mcp.types import CallToolResult
 
         content = [{"type": "text", "text": line} for line in self.BOARD.splitlines()]

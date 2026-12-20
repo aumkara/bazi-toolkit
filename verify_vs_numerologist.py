@@ -25,6 +25,8 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -41,12 +43,6 @@ PALACE_ALIAS = {"官禄": "事业"}
 MINOR_WE_HAVE = {"左辅", "右弼", "文昌", "文曲", "天魁", "天钺", "禄存", "擎羊", "陀罗"}
 
 
-def skip(msg):
-    if "--require" in sys.argv:
-        print(f"verify_vs_numerologist: {msg} — оракул обязателен, exit 2"); sys.exit(2)
-    print(f"verify_vs_numerologist: {msg} — оракул пропущен"); sys.exit(0)
-
-
 def source(name):
     path = CACHE / name
     cached = path.is_file()
@@ -57,7 +53,7 @@ def source(name):
             with urllib.request.urlopen(URL + name, timeout=30) as r:
                 raw = r.read()
         except OSError as e:
-            skip(f"не скачать {name}: {e}")
+            skip_oracle(f"не скачать {name}: {e}")
     if hashlib.sha256(raw).hexdigest() != SHA256[name]:
         raise RuntimeError(f"не совпадает SHA-256: {path if cached else URL + name}")
     if not cached:
@@ -73,7 +69,7 @@ def ensure(directory):
     try:
         subprocess.run([PY, "-c", "import lunar_python"], check=True, capture_output=True, timeout=CLI_TIMEOUT)
     except subprocess.CalledProcessError:
-        skip("lunar-python не установлен в .venv")
+        skip_oracle("lunar-python не установлен в .venv")
     # Запускаем только проверенную пару, без посторонних модулей и старых .pyc из кеша.
     for name in SHA256:
         (directory / name).write_bytes(source(name))

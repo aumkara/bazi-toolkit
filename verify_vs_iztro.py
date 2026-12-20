@@ -22,6 +22,8 @@ import random
 import subprocess
 import sys
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -30,11 +32,7 @@ if not os.path.exists(PY):
 try:
     from x_iztro import Astro
 except ImportError:
-    if "--require" in sys.argv:
-        print("verify_vs_iztro: x_iztro не установлен (pip install x-iztro) — оракул обязателен, exit 2")
-        sys.exit(2)
-    print("verify_vs_iztro: x_iztro не установлен — оракул пропущен (pip install x-iztro, чтобы включить)")
-    sys.exit(0)
+    skip_oracle("x_iztro не установлен", "pip install x-iztro")
 
 MUT = {"化禄": "禄", "化权": "权", "化科": "科", "化忌": "忌"}
 

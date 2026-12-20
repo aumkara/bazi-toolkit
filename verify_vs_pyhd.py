@@ -20,6 +20,8 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -29,11 +31,7 @@ try:
     from pyhd import Chart
 except Exception as _e:  # noqa: BLE001 — ImportError, а на Python < 3.13 ещё и AttributeError из enum (pyhd требует 3.13+)
     reason = f"{type(_e).__name__}: {str(_e)[:80]}"
-    if "--require" in sys.argv:
-        print(f"verify_vs_pyhd: pyhd недоступен ({reason}; нужен Python ≥ 3.13) — оракул обязателен, exit 2")
-        sys.exit(2)
-    print(f"verify_vs_pyhd: pyhd недоступен ({reason}) — оракул пропущен (pip install git+https://github.com/ppo/pyhd, Python ≥ 3.13)")
-    sys.exit(0)
+    skip_oracle(f"pyhd недоступен ({reason})", "pip install git+https://github.com/ppo/pyhd, Python ≥ 3.13")
 
 # имена enum у pyhd — человекочитаемые («Pure Generator», «Solar Plexus»); нормализуем в UPPER_SNAKE
 def _norm(x):

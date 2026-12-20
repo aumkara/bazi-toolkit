@@ -269,7 +269,10 @@ def main(argv):
         return 2
     except RuntimeError:
         # скачанный архив без .git: списка файлов снимка взять неоткуда — честный пропуск, не ложная тревога
-        print("check_public: это не git-репозиторий — гейт пропущен (для готовой папки: check_public.py --tree ПАПКА)")
+        from check_status import report_skip
+        reason = "это не git-репозиторий"
+        print(f"check_public: {reason} — гейт пропущен (для готовой папки: check_public.py --tree ПАПКА)")
+        report_skip(reason)
         return 0
     dates, deny = local_dates(DIR), local_denylist(DIR)
     found = scan(root, files, dates, deny, read=read, links=links)

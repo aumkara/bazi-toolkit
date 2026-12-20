@@ -15,17 +15,15 @@ import os
 import sys
 import warnings
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 try:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         import caltib
 except ImportError:
-    if "--require" in sys.argv:
-        print("verify_vs_caltib: caltib не установлен (pip install caltib) — оракул обязателен, exit 2")
-        sys.exit(2)
-    print("verify_vs_caltib: caltib не установлен — оракул пропущен (pip install caltib, чтобы включить)")
-    sys.exit(0)
+    skip_oracle("caltib не установлен", "pip install caltib")
 
 
 def main():

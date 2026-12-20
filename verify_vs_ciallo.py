@@ -20,6 +20,8 @@ import subprocess
 import sys
 import urllib.request
 
+from check_status import skip_oracle
+
 DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(DIR, ".venv", "bin", "python")
 if not os.path.exists(PY):
@@ -40,15 +42,9 @@ TRI_NUM = {"坎": 1, "坤": 2, "震": 3, "巽": 4, "乾": 6, "兑": 7, "艮": 8,
 SPIRIT_ALIAS = {"勾陈": "白虎", "朱雀": "玄武", "螣蛇": "腾蛇"}
 
 
-def skip(msg):
-    if "--require" in sys.argv:
-        print(f"verify_vs_ciallo: {msg} — оракул обязателен, exit 2"); sys.exit(2)
-    print(f"verify_vs_ciallo: {msg} — оракул пропущен"); sys.exit(0)
-
-
 def ensure_files():
     if not shutil.which("node"):
-        skip("node не найден")
+        skip_oracle("node не найден")
     os.makedirs(CACHE, exist_ok=True)
     for name, url in FILES.items():
         path = os.path.join(CACHE, name)
@@ -58,7 +54,7 @@ def ensure_files():
                 with urllib.request.urlopen(req, timeout=30) as r:
                     open(path, "wb").write(r.read())
             except Exception as e:  # noqa: BLE001
-                skip(f"не скачать {url}: {type(e).__name__}")
+                skip_oracle(f"не скачать {url}: {type(e).__name__}")
     open(os.path.join(CACHE, "run.js"), "w", encoding="utf-8").write(RUNNER)
 
 
