@@ -68,7 +68,7 @@ CANON = {
                      "date_confidence", "note", "year_boundary", "bazi_divergence",
                       "alt_if_before_losar", "withheld_reason"},
     "time_window.json": {"honesty_note", "conventions", "stable_window", "stable_window_core"},
-    "retro_signals.json": {"honesty_note", "source_note", "not_computed", "conventions"},
+    "retro_signals.json": {"honesty_note", "source_note", "not_computed", "conventions", "year_boundary"},
 }
 # honesty-образные ключи, СОЗНАТЕЛЬНО не входящие в карту скилла (внутренности/дубли) —
 # каждое исключение аргументируй здесь, а не в голове:

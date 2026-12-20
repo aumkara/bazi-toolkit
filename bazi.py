@@ -19,7 +19,7 @@
     python3 bazi.py --help                   # эта справка
 """
 import sys, math, json, os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from ephemeris import sun_lon, julian_day, jd_to_datetime as jd_to_dt, find_solar_term as find_term  # λ☉ — только Swiss Ephemeris
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -212,23 +212,25 @@ def get_bazi_month(year, month, day, hour=0, minute=0, tz_off=0):
     if lichun and target < lichun: by = year - 1
     return bm, bb, by
 
+def forecast_year_boundary(year, tz_off):
+    """Момент Личуня в UTC и первая дата, в полдень которой новый год уже начался."""
+    lichun = jd_to_dt(find_term(year, 315))
+    local = lichun + timedelta(hours=tz_off)
+    first_day = local.date() + timedelta(days=int(local.time() > time(12)))
+    return lichun, first_day
+
+
 def resolve_forecast_year(as_of_d, tz_off=8):
     """Год Ба Цзы, действующий на дату as_of_d: граница — момент ЛИЧУНЯ (立春), не 1 января.
     Без этого резолва окно 1 января → Личунь (~5 недель ежегодно) получало неверный 流年.
     Сравнение — полудень as_of_d в поясе tz_off против момента Личуня (UTC); сам день Личуня
     помечается отдельно (год сменяется внутри дня). Возвращает (год, словарь-обоснование)."""
-    from datetime import timezone as tz
     y = as_of_d.year
-    lichun = next((t[0] for t in get_jie_terms(y) if t[1] == 1 and t[0].year == y), None)
+    lichun, first_day = forecast_year_boundary(y, tz_off)
     boundary = {"as_of": as_of_d.isoformat(),
-                "lichun_utc": lichun.strftime("%Y-%m-%d %H:%M") if lichun else None,
+                "lichun_utc": lichun.strftime("%Y-%m-%d %H:%M"),
                 "rule": "граница года Ба Цзы — момент Личуня (立春), не 1 января"}
-    if lichun is None:  # страховка: эфемериды обязательны, но лгать молча нельзя
-        boundary["basis"] = f"Личунь {y} не вычислен — взят календарный год (проверь эфемериды)"
-        return y, boundary
-    noon_utc = datetime(as_of_d.year, as_of_d.month, as_of_d.day, 12, 0,
-                        tzinfo=tz(timedelta(hours=tz_off))).astimezone(tz.utc)
-    if noon_utc < lichun:
+    if as_of_d < first_day:
         y -= 1
         boundary["basis"] = f"дата до Личуня ({boundary['lichun_utc']} UTC) → год Ба Цзы ещё {y}"
     else:
