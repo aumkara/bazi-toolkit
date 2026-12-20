@@ -1351,8 +1351,8 @@ def synthesis_demo_md(d=None):
 #  Расхождение и неопределённость (хрупкость времени) — первоклассные элементы.
 # ════════════════════════════════════════════════════════════════════════════
 _SYS_COL = {"Ба Цзы": "#b8860b", "Джйотиш": "#5b6abf", "Дизайн Человека": "#2e8b8b"}
-_V_FILL = {"+": "#2e7d32", "-": "#c62828", "~": "#c9a227", "·": "#e2e2e2"}   # легче/труднее/средне/молчит
-_V_WORD = {"+": "легче", "-": "труднее", "~": "средне", "·": ""}
+_V_FILL = {"+": "#2e7d32", "-": "#c62828", "~": "#c9a227", "·": "#e2e2e2", "↔": "#5b6abf"}
+_V_WORD = {"+": "легче", "-": "труднее", "~": "средне", "·": "", "↔": "зависит от роли"}
 
 
 def _frac_v(score, mx, hi, lo):
@@ -1368,6 +1368,8 @@ def _agg_v(vs):
     vs = [v for v in vs if v]
     if not vs:
         return "·"
+    if "↔" in vs:
+        return "↔"
     if all(v == "+" for v in vs):
         return "+"
     if all(v == "-" for v in vs):
@@ -1433,15 +1435,16 @@ _COMPAT_DOMAINS = [
 
 
 def _compat_cells(d):
-    """(домен, система) → '+/-/~/·' детерминированно из compat.json. + флаг хрупкости джйотиш-ячейки."""
+    """(домен, система) → '+/-/~/·/↔' из compat.json и флаг хрупкости джйотиш-ячейки."""
     bz = {c["name"]: c for c in d.get("bazi", {}).get("criteria", [])}
     ky = {k["name"]: k for k in d.get("jyotish", {}).get("kutas", [])}
     canc = d.get("jyotish", {}).get("dosha_cancellations", {})
     hd = d.get("human_design", {})
     hd_has = {b: bool(hd.get(b)) for b in ("electromagnetic", "companionship", "compromise", "dominance")}
     frag = set()
-    for item in (d.get("jyotish", {}).get("time_fragility") or {}).get("A") or []:
-        frag |= set(item.get("kutas_at_risk") or [])
+    for items in (d.get("jyotish", {}).get("time_fragility") or {}).values():
+        for item in items or []:
+            frag.update(item.get("kutas_at_risk") or [])
 
     def bazi_v(name):
         c = bz.get(name)
@@ -1451,6 +1454,8 @@ def _compat_cells(d):
         k = ky.get(name)
         if not k:
             return None
+        if k["score"] is None:
+            return "↔"
         if name in ("Нади", "Бхакут") and k["score"] == 0:
             cancelled = canc.get("nadi") if name == "Нади" else canc.get("bhakut")
             return "~" if cancelled else "-"     # погашено → нейтрально, не «труднее»
@@ -1492,16 +1497,16 @@ def compat_matrix_svg(d):
         p.append(_syn_tspans(_syn_wrap(label, 24), 14, y + rowh / 2, 11, 9.5, "#1a1a1a", anchor="start", weight="600"))
         for j, v in enumerate((bv, jv, hv)):
             cx, cy = left + j * colw, y + 3
-            op = 0.9 if v in "+-" else 0.55 if v == "~" else 0.3
+            op = 0.9 if v in "+-↔" else 0.55 if v == "~" else 0.3
             p.append(f'<rect x="{cx}" y="{cy}" width="{colw-8}" height="{rowh-8}" rx="5" '
                      f'fill="{_V_FILL[v]}" fill-opacity="{op}" stroke="#fff" stroke-width="1.5"/>')
-            tcol = "#fff" if v in "+-" else "#6b6b6b"
+            tcol = "#fff" if v in "+-↔" else "#6b6b6b"
             p.append(f'<text x="{cx+(colw-8)/2:.0f}" y="{cy+(rowh-8)/2+3:.0f}" font-size="9" '
                      f'text-anchor="middle" fill="{tcol}" font-weight="700">{_V_WORD[v]}</text>')
             if j == 1 and jfrag and v != "·":
                 p.append(f'<text x="{cx+colw-18:.0f}" y="{cy+12}" font-size="11" text-anchor="middle" fill="#fff" font-weight="700">?</text>')
         y += rowh
-    p.append(f'<text x="14" y="{H-9}" font-size="8.5" fill="#999">«?» у джйотиша — плывёт при неточном времени A · это карта тем, НЕ счёт и НЕ вердикт</text>')
+    p.append(f'<text x="14" y="{H-9}" font-size="8.5" fill="#999">«?» у джйотиша — результат чувствителен к точности времени рождения A или B</text>')
     p.append('</svg>')
     return "\n".join(p)
 
@@ -2041,6 +2046,11 @@ def _test():
         errs.append("матрица: Быт/Бхакут (непогашенная доша) ожидался '-'")
     if cells["Дополняете друг друга"][2:4] != ("·", "·"):
         errs.append("матрица: «Дополняете друг друга» — Джйотиш и ДЧ должны молчать (·)")
+    conditional = {"jyotish": {"kutas": [{"name": "Вашья", "score": None, "max": 2,
+                                          "scores_by_groom": {"A": 0, "B": 1.5}}],
+                                "time_fragility": {"A": None, "B": [{"kutas_at_risk": ["Вашья"]}]}}}
+    if "зависит от роли" not in compat_matrix_svg(conditional) or not _compat_cells(conditional)[0][4]:
+        errs.append("матрица: нужны пометка условной роли и флаг хрупкости B")
     dirs = [(s, t) for s, t, _l, _c in _flow_arrows(cp_fx)]
     if ("A", "B") not in dirs or ("B", "A") not in dirs:
         errs.append(f"поток: ожидались стрелки в обе стороны, получено {dirs}")

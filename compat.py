@@ -13,7 +13,7 @@ compat.py — совместимость двух карт по ТРЁМ нез�
   • Вся арифметика — в КОДЕ, не в уме. Числа берём из JSON калькуляторов = [факт].
   • НЕ единый процент совместимости: каждый движок отдаёт СВОЮ родную шкалу.
     Системы меряют разные слои — сворачивать в одно число = ложная точность.
-  • Направленность: где система асимметрична (用神 Ба Цзы; Варна/Тара/Гана Джйотиш;
+  • Направленность: где система асимметрична (用神 Ба Цзы; Варна/Вашья/Гана Джйотиш;
     доминирование ДЧ) — считаем ОТДЕЛЬНО «для A» и «для B», не симметричный блоб.
   • Происхождение и расхождения школ — честно. У Аштакуты часть таблиц (промежуточные
     Йони, Вашья, направленная Гана) имеют школьные варианты — помечены provisional,
@@ -22,8 +22,8 @@ compat.py — совместимость двух карт по ТРЁМ нез�
 
   • Тип связи и пол — ЯВНО. Хэ Хунь и Аштакута — брачные системы: к не-романтической
     связи числа считаются, но помечаются «категориальная натяжка». Для однополых/
-    неопределённых ролей направленные куты (Варна, Гана) даются в обе стороны, итог /36 —
-    диапазоном, а не одним числом.
+    неопределённых ролей Варна, Вашья и Гана даются в обе стороны, при разных итогах
+    выводится диапазон /36.
   • Доши (Нади/Бхакут/Мангал) — как СИГНАЛЫ, не вердикты: классические правила отмены
     не вычислены, поэтому не печатаем «доша/нельзя», а «традиционно фактор внимания».
 
@@ -620,27 +620,31 @@ def compat_jyotish(j1, j2, gender1, gender2, rel_type="романтика"):
     gr, br = _moon_rashi_idx(gj), _moon_rashi_idx(bj)
 
     kutas = []
-    ambiguous = []                # направленные куты, расходящиеся при смене роли
-    varna_sw = gana_sw = None
+
+    def add_kuta(name, score, maximum, detail, directional, reverse=None):
+        k = {"name": name, "score": score, "max": maximum, "detail": detail,
+             "directional": directional}
+        if not roles_defined and reverse is not None:
+            # В этом случае gj = A. Два сценария должны сохранять одну и ту же
+            # роль во всех кутах: сумма минимумов не обязательно достижима.
+            k.update(status="роль условна", scores_by_groom={"A": score, "B": reverse},
+                     detail=f"{detail}; условный жених A: {score}, B: {reverse}")
+            if score != reverse:
+                k["score"] = None
+        kutas.append(k)
 
     # 1 Варна (1) — НАПРАВЛЕННО (зависит от роли жених/невеста)
     varna = 1.0 if VARNA[gr] >= VARNA[br] else 0.0
-    if roles_defined:
-        kutas.append(("Варна", varna, 1,
-                      "каста жениха ≥ касты невесты" if varna else "каста невесты выше → 0", True))
-    else:
-        varna_sw = 1.0 if VARNA[br] >= VARNA[gr] else 0.0
-        if varna_sw != varna:
-            ambiguous.append("Варна")
-        kutas.append(("Варна", varna, 1,
-                      f"роль не определена: в одну сторону {varna}, в обратную {varna_sw}",
-                      True, "роль условна"))
+    detail = "каста жениха ≥ касты невесты" if varna else "каста невесты выше → 0"
+    add_kuta("Варна", varna, 1, detail if roles_defined else "сравнение варн", True,
+             reverse=float(VARNA[br] >= VARNA[gr]))
 
     # 2 Вашья (2) — матрица [невеста][жених]; половинные знаки по долготе Луны
     bvg = _vashya_group(br, _graha(bj, "Луна").get("lon"))
     gvg = _vashya_group(gr, _graha(gj, "Луна").get("lon"))
     vashya = float(VASHYA_MATRIX[bvg][gvg])
-    kutas.append(("Вашья", vashya, 2, "влияние/притяжение по группам знаков (направленно)", True))
+    add_kuta("Вашья", vashya, 2, "влияние/притяжение по группам знаков (направленно)", True,
+             reverse=VASHYA_MATRIX[gvg][bvg])
 
     # 3 Тара (3) — обе стороны
     def tara_ok(a, b):
@@ -648,33 +652,27 @@ def compat_jyotish(j1, j2, gender1, gender2, rel_type="романтика"):
         r = cnt % 9
         return r not in (3, 5, 7)   # r==0 → тара 9 (благо)
     tara = (1.5 if tara_ok(bn, gn) else 0.0) + (1.5 if tara_ok(gn, bn) else 0.0)
-    kutas.append(("Тара", tara, 3, "здоровье/благополучие по счёту накшатр", True))
+    add_kuta("Тара", tara, 3, "здоровье/благополучие по счёту накшатр", True)
 
     # 4 Йони (4) — полная сверенная матрица 14×14 (симметрична)
     ya, yb = YONI[gn], YONI[bn]
     yoni = float(YONI_MATRIX[ya][yb])
     ylabel = {4: "одно животное — макс. близость", 3: "дружественные", 2: "нейтральные",
               1: "враждебные", 0: "смертельные враги (Йони-доша)"}[int(yoni)]
-    kutas.append(("Йони", yoni, 4, f"{YONI_ANIMALS[ya]}/{YONI_ANIMALS[yb]} — {ylabel}", False))
+    add_kuta("Йони", yoni, 4, f"{YONI_ANIMALS[ya]}/{YONI_ANIMALS[yb]} — {ylabel}", False)
 
     # 5 Граха-Майтри (5) — дружба управителей лунных знаков
     l1, l2 = SIGN_LORD[gr], SIGN_LORD[br]
     maitri = _maitri_points(_planet_rel(l1, l2), _planet_rel(l2, l1))
-    kutas.append(("Граха-Майтри", maitri, 5, f"управители {l1} / {l2} — ум/дружба", False))
+    add_kuta("Граха-Майтри", maitri, 5, f"управители {l1} / {l2} — ум/дружба", False)
 
     # 6 Гана (6) — НАПРАВЛЕННАЯ матрица [жених][невеста]
     gana = float(GANA_MATRIX[GANA[gn]][GANA[bn]])
     gnames = ["Дева", "Манушья", "Ракшаса"]
-    if roles_defined:
-        kutas.append(("Гана", gana, 6,
-                      f"темперамент {gnames[GANA[gn]]} (жених) / {gnames[GANA[bn]]} (невеста)", True))
-    else:
-        gana_sw = float(GANA_MATRIX[GANA[bn]][GANA[gn]])
-        if gana_sw != gana:
-            ambiguous.append("Гана")
-        kutas.append(("Гана", gana, 6,
-                      f"{gnames[GANA[gn]]}/{gnames[GANA[bn]]}: роль не определена, "
-                      f"в одну сторону {gana}, в обратную {gana_sw}", True, "роль условна"))
+    first, second = ("жених", "невеста") if roles_defined else ("A", "B")
+    add_kuta("Гана", gana, 6,
+             f"темперамент {gnames[GANA[gn]]} ({first}) / {gnames[GANA[bn]]} ({second})",
+             True, reverse=float(GANA_MATRIX[GANA[bn]][GANA[gn]]))
 
     # 7 Бхакут (7) — доша + ПРОВЕРКА ОТМЕНЫ (parihara). Очки куты по школе остаются 0.
     diff = (gr - br) % 12
@@ -690,7 +688,7 @@ def compat_jyotish(j1, j2, gender1, gender2, rel_type="романтика"):
               "традиц. реальный фактор (всё равно окно, не приговор)")
     else:
         bd = "положение лунных знаков благоприятно"
-    kutas.append(("Бхакут", bhakut, 7, bd, False))
+    add_kuta("Бхакут", bhakut, 7, bd, False)
 
     # 8 Нади (8) — доша + ПРОВЕРКА ОТМЕНЫ (parihara). Очки куты по школе остаются 0.
     nadi = 8.0 if NADI[gn] != NADI[bn] else 0.0
@@ -705,12 +703,14 @@ def compat_jyotish(j1, j2, gender1, gender2, rel_type="романтика"):
               if nadi_cancel else
               f"одна нади ({nnames[NADI[gn]]}) — доша есть, классич. отмены не сработали; "
               "традиц. реальный фактор (всё равно окно, не приговор)")
-    kutas.append(("Нади", nadi, 8, nd, False))
+    add_kuta("Нади", nadi, 8, nd, False)
 
-    total = round(sum(k[1] for k in kutas), 2)
+    ambiguous = [k["name"] for k in kutas if k["score"] is None]
+    totals = {who: round(sum(k.get("scores_by_groom", {}).get(who, k["score"]) for k in kutas), 2)
+              for who in ([groom_is] if roles_defined else ["A", "B"])}
+    lo, hi = min(totals.values()), max(totals.values())
+    total = lo if lo == hi else None
     if ambiguous:   # роль не определена и направленные куты расходятся
-        total_alt = round(total - varna - gana + varna_sw + gana_sw, 2)
-        lo, hi = sorted((total, total_alt))
         if lo == hi:   # двусмысленности взаимно погасились → итог устойчив к роли
             total_display = str(total)
             verdict = (f"итог {total}/36 устойчив к роли, хотя отдельные куты "
@@ -756,13 +756,10 @@ def compat_jyotish(j1, j2, gender1, gender2, rel_type="романтика"):
         "relationship_type": _normalize_rel(rel_type),
         "marriage_caveat": _marriage_caveat(rel_type),
         "roles_defined": roles_defined,
-        "groom_is": groom_is if roles_defined else "роль условна (по умолчанию A=жених)",
+        "groom_is": groom_is if roles_defined else None,
         "ambiguous_kutas": ambiguous,
-        "kutas": [
-            {"name": k[0], "score": k[1], "max": k[2], "detail": k[3],
-             "directional": k[4], **({"status": k[5]} if len(k) > 5 and k[5] else {})}
-            for k in kutas
-        ],
+        "kutas": kutas,
+        "totals_by_groom": totals,
         "total": total,
         "total_display": total_display,
         "verdict": verdict,
@@ -906,6 +903,9 @@ def _ease_friction(result):
     for k in result["jyotish"]["kutas"]:
         name, topic = k["name"], KUTA_MEANING.get(k["name"], k["name"])
         it = {"system": "Джйотиш", "topic": topic, "detail": k["detail"]}
+        if k["score"] is None:
+            add_dir("Джйотиш", topic, k["detail"])
+            continue
         if name in ("Нади", "Бхакут") and k["score"] == 0:
             cancelled = canc["nadi"] if name == "Нади" else canc["bhakut"]
             if not cancelled:
@@ -1124,6 +1124,26 @@ def selftest():
     rhetero = compat_jyotish(stub(1, 0), stub(2, 3), "мужской", "женский")
     check(rhetero["roles_defined"] is True and "–" not in rhetero["total_display"],
           "Гетеро-романтика: роли определены, итог — одно число")
+    # Изолируем Вашью: накшатры одинаковые, Варна и Гана дают равные очки.
+    a, b = stub(0, 0), stub(0, 4)
+    for rel, g2 in (("романтика", "мужской"), ("дружба", "женский")):
+        ab = compat_jyotish(a, b, "мужской", g2, rel)
+        ba = compat_jyotish(b, a, g2, "мужской", rel)
+        check(ab["total_display"] == ba["total_display"] == "19.0–20.5"
+              and ab["total"] is ba["total"] is None and ab["verdict"] == ba["verdict"]
+              and ab["ambiguous_kutas"] == ba["ambiguous_kutas"] == ["Вашья"],
+              f"{rel}: Вашья, итог при перестановке {ab['total_display']} / {ba['total_display']}")
+        check(ab.get("totals_by_groom") == {"A": 19.0, "B": 20.5}
+              and ba.get("totals_by_groom") == {"A": 20.5, "B": 19.0}
+              and ab["kutas"][1].get("scores_by_groom") == {"A": 0, "B": 1.5},
+              f"{rel}: очки привязаны к обеим условным ролям")
+    fixed = compat_jyotish(a, b, "мужской", "женский")
+    swapped = compat_jyotish(b, a, "женский", "мужской")
+    check(fixed["total"] == swapped["total"] == 19 and fixed["kutas"] == swapped["kutas"]
+          and fixed["groom_is"] == "A" and swapped["groom_is"] == "B",
+          "При заданных ролях перестановка сохраняет все восемь баллов")
+    check(rcancel["total"] is not None and rcancel["ambiguous_kutas"] == ["Варна", "Гана"],
+          "Компенсация двух кут сохраняет общий балл")
     check(_marriage_caveat("деловые") is not None and _marriage_caveat("романтика") is None,
           "Оговорка-брак: есть для деловых, нет для романтики")
     check(_normalize_rel("бизнес-партнёр") == "деловые" and _normalize_rel("любовь") == "романтика",
@@ -1157,6 +1177,12 @@ def selftest():
     fake["jyotish"]["dosha_cancellations"]["nadi"] = "правило"
     check(not any("потомство" in i["topic"] for i in _ease_friction(fake)["friction"]),
           "Дайджест: ПОГАШЕННАЯ Нади-доша НЕ в «труднее»")
+    for pair in (ab, ba):
+        ef = _ease_friction(dict(fake, jyotish=pair))
+        check(all(not any(i["topic"] == KUTA_MEANING["Вашья"] for i in ef[key])
+                  for key in ("ease", "friction"))
+              and any(i["topic"] == KUTA_MEANING["Вашья"] for i in ef["directional"]),
+              "Дайджест: неоднозначная Вашья только в направленных сигналах")
 
     # — ДОП. слои: состояние Марса (ретро/комбуст), сектор брака, наложение домов —
     def _mj(sun_lon, mars_lon, retro=False):
@@ -1258,12 +1284,16 @@ def _print_human(r):
         print(f"    {c['name']:<28} {c['score']}/{c['max']}{d}  {c['detail']}")
     print(f"\n● Джйотиш (Аштакута): {j['total_display']}/36 — {j['verdict']}")
     if not j["roles_defined"]:
-        print(f"    (роль жениха/невеста условна; направленные куты двусмысленны: "
-              f"{', '.join(j['ambiguous_kutas']) or 'совпали в обе стороны'})")
+        totals = j["totals_by_groom"]
+        print(f"    Условный жених A: {totals['A']}/36, B: {totals['B']}/36. "
+              f"Различия по ролям: {', '.join(j['ambiguous_kutas']) or 'нет'}.")
     for k in j["kutas"]:
         st = f" ⚠{k['status']}" if k.get("status") else ""
         d = " [напр.]" if k.get("directional") else ""
-        print(f"    {k['name']:<14} {k['score']}/{k['max']}{d}{st}  {k['detail']}")
+        score = k["score"]
+        if score is None:
+            score = "–".join(map(str, sorted(k["scores_by_groom"].values())))
+        print(f"    {k['name']:<14} {score}/{k['max']}{d}{st}  {k['detail']}")
     m = j["mangal_signal"]
     print(f"    Мангал: {m['note_verdict']}")
     for who in ("A", "B"):
