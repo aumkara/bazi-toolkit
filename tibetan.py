@@ -452,8 +452,8 @@ def _lichun_date(year):
     None, если эфемериды недоступны: честный отказ, приближений не делаем (политика проекта).
     Нужна только для флага расхождения календарей с Ба Цзы — сам тибетский расчёт от неё не зависит."""
     try:
-        from jieqi import find_solar_term, jd_to_datetime
-        return jd_to_datetime(find_solar_term(year, 315)).date()
+        from jieqi import term_utc
+        return term_utc(year, 315).date()
     except Exception:
         return None
 
@@ -875,8 +875,9 @@ def _cli():
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 2 and "-" in sys.argv[1] and not sys.argv[1].startswith("--"):
+        from chart_input import parse_date
         from json_contract import emit
-        y, m, d = map(int, sys.argv[1].split("-"))
+        birth = parse_date(sys.argv[1], allow_unpadded=True)
         # прогнозный год: --year ГГГГ — явный ТИБЕТСКИЙ год (резолв не выполняется);
         # --as-of ГГГГ-ММ-ДД — дата, от которой год РЕЗОЛВИТСЯ границей Лосара (детерминированный
         # пересчёт при диффе персиста); по умолчанию — сегодня, тоже через Лосар-резолв
@@ -885,8 +886,7 @@ def _cli():
             fyear = int(sys.argv[sys.argv.index("--year") + 1])
         if "--as-of" in sys.argv:
             fdate = date.fromisoformat(sys.argv[sys.argv.index("--as-of") + 1])
-        prof = build_profile(date(y, m, d), {"birth": sys.argv[1]},
-                             forecast_year=fyear, forecast_date=fdate)
+        prof = build_profile(birth, {"birth": sys.argv[1]}, forecast_year=fyear, forecast_date=fdate)
         if "--json" in sys.argv:
             emit("tibetan", prof)
         else:

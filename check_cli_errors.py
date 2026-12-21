@@ -6,6 +6,7 @@
 Для каждого случая проверяется: код возврата 2; в stderr есть сообщение и нет трассировки; при --json в stdout
 лежит cli_error v1 с полями error.kind и error.message. Плюс по одному хорошему вызову на калькулятор: код 0 и JSON
 без ключа error. Запуск: .venv/bin/python check_cli_errors.py   (выход 0 — контракт соблюдён).
+BAZI_CHECK_JOBS=1 — последовательно, 2…8 — лимит одновременных CLI, auto — до 6.
 """
 import json
 import os
@@ -122,7 +123,69 @@ def is_cli_error(data, kind):
             and isinstance(data["error"].get("message"), str) and bool(data["error"]["message"]))
 
 
+def _workers():
+    from check_runner import auto_jobs, available_cpus
+
+    value = os.environ.get("BAZI_CHECK_JOBS") or "auto"
+    if value == "auto":
+        jobs = auto_jobs()
+    elif len(value) == 1 and value in "12345678":
+        jobs = int(value)
+    else:
+        raise ValueError("BAZI_CHECK_JOBS — нужно целое число от 1 до 8 или auto")
+    if os.environ.get("BAZI_CHECK_STEP") == "check_cli_errors.py":
+        # У check_all.sh уже есть пул: занимаем максимум одно дополнительное ядро.
+        return 2 if 1 < jobs < available_cpus() else 1
+    return jobs
+
+
+def _cases():
+    """Метка, команда, аргументы, обязательный ключ успешного JSON (None — ждём отказ)."""
+    for label, script, args in BAD:
+        yield f"отказ: {label}", script, [*args, "--json"], None
+        if (script != "bazi.py" or args) and script != "compat.py":
+            yield f"отказ без --json: {label}", script, args, None
+    for label, script, args, key in GOOD:
+        yield f"результат: {label}", script, [*args, "--json"], key
+
+
+def _check_case(case):
+    label, script, args, key = case
+    try:
+        p = call(script, args)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, label, str(exc)
+    if "--json" not in args:
+        valid = p.returncode == 2 and p.stderr.strip() and "Traceback" not in p.stderr and not p.stdout.strip()
+        return bool(valid), label, f"код {p.returncode}, stdout {p.stdout[:60]!r}"
+    try:
+        data = json.loads(p.stdout)
+    except ValueError:
+        data = None
+    if key is not None:
+        valid = p.returncode == 0 and isinstance(data, dict) and key in data and "error" not in data
+        return valid, label, f"код {p.returncode}, stderr {p.stderr.strip()[-80:]!r}"
+    valid = p.returncode == 2 and p.stderr.strip() and "Traceback" not in p.stderr and is_cli_error(data, "input")
+    return bool(valid), label, f"код {p.returncode}, stdout {p.stdout[:60]!r}, stderr {p.stderr.strip()[-80:]!r}"
+
+
+def _results(jobs):
+    if jobs == 1:
+        yield from map(_check_case, _cases())
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Потоки ждут независимые процессы. map отдаёт ответы в порядке входных примеров.
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        yield from pool.map(_check_case, _cases())
+
+
 def main():
+    try:
+        jobs = _workers()
+    except ValueError as exc:
+        print(f"ОШИБКА: {exc}", file=sys.stderr)
+        return 2
     ok = True
 
     def chk(cond, label, detail=""):
@@ -130,27 +193,9 @@ def main():
         ok &= bool(cond)
         print(("  ✓ " if cond else "  ✗ ") + label + (f" — {detail}" if detail and not cond else ""))
 
-    for label, script, args in BAD:
-        p = call(script, args + ["--json"])
-        try:
-            env = json.loads(p.stdout)
-            good_json = is_cli_error(env, "input")
-        except ValueError:
-            good_json = False
-        chk(p.returncode == 2 and p.stderr.strip() and "Traceback" not in p.stderr and good_json,
-            f"отказ: {label}", f"код {p.returncode}, stdout {p.stdout[:60]!r}, stderr {p.stderr.strip()[-80:]!r}")
-        if (script != "bazi.py" or args) and script != "compat.py":   # без --json: stdout пуст, сообщение только в stderr
-            q = call(script, args)
-            chk(q.returncode == 2 and q.stderr.strip() and "Traceback" not in q.stderr and not q.stdout.strip(),
-                f"отказ без --json: {label}", f"код {q.returncode}, stdout {q.stdout[:60]!r}")
-    for label, script, args, key in GOOD:
-        p = call(script, args + ["--json"])
-        try:
-            data = json.loads(p.stdout)
-        except ValueError:
-            data = {}
-        chk(p.returncode == 0 and key in data and "error" not in data, f"результат: {label}",
-            f"код {p.returncode}, stderr {p.stderr.strip()[-80:]!r}")
+    for result in _results(jobs):
+        chk(*result)
+    # Сначала должны появиться обе карты. До конца этого блока каталог существует.
     with retro_fixture_args() as args:
         p = call("retro_signals.py", [*args, "--as-of", "2026-11-17", "--json"])
         try:

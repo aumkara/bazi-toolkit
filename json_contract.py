@@ -22,9 +22,9 @@ def versioned(schema, data):
     return {"schema": schema, "schema_version": VERSIONS[schema], **data}
 
 
-def emit(schema, data):
+def emit(schema, data, *, file=None):
     """Единственная точка сериализации успешного ответа CLI."""
-    print(json.dumps(versioned(schema, data), ensure_ascii=False, indent=2))
+    print(json.dumps(versioned(schema, data), ensure_ascii=False, indent=2), file=file)
 
 
 def check_header(data, expected, *, allow_legacy=True):

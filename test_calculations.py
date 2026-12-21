@@ -3,8 +3,6 @@
 import json
 import unittest
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
-from unittest.mock import patch
 
 import bazi
 import bazi_reverse
@@ -45,11 +43,10 @@ class CalendarTests(unittest.TestCase):
             ps = yp, bazi.month_pillar(yp[0], mn), dp, bazi.hour_pillar(dp[0], t.hour)
             return year, [bazi.STEMS[s] + bazi.BRANCHES[b] for s, b in ps]
 
-        terms = lru_cache(None)(bazi.get_jie_terms)
-        with patch.object(bazi, "get_jie_terms", terms), patch.object(bazi_reverse, "get_jie_terms", terms):
-            for moment, _, _ in terms(1990):
-                local = moment.astimezone(zone)
-                for t in (local.replace(second=0), local.replace(second=0) + minute):
+        for moment, _, _ in bazi.get_jie_terms(1990):
+            local = moment.astimezone(zone)
+            for t in (local.replace(second=0), local.replace(second=0) + minute):
+                with self.subTest(local=t):
                     year, pillars = direct(t)
                     hits, _ = bazi_reverse.find_dates(*pillars, year, year, 8)
                     hit = next(h for h in hits if h["date"] == t.date().isoformat())

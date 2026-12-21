@@ -8,7 +8,6 @@ retro_signals.py --test
 """
 import json
 import math
-import re
 import sys
 from datetime import date, datetime, timedelta
 
@@ -16,7 +15,7 @@ import bazi  # общий бутстрап ephemeris под .venv
 import cli_errors
 from json_contract import emit
 import jyotish
-from chart_input import match_birth
+from chart_input import match_birth, parse_date, wall_to_utc
 
 
 SOURCE_NOTE = (
@@ -48,10 +47,10 @@ def _object(value, label):
 
 
 def _date(value, label):
-    _require(isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value),
-             f"{label}: нужна дата ГГГГ-ММ-ДД")
     try:
-        return date.fromisoformat(value)
+        return parse_date(value)
+    except cli_errors.InputError as exc:
+        raise cli_errors.InputError(f"{label}: {exc}") from exc
     except ValueError as exc:
         raise cli_errors.InputError(f"{label}: недопустимая дата") from exc
 
@@ -104,7 +103,7 @@ def validate(b, j, years, as_of):
     if "solar_day_shift" in bi:
         _require(type(bi["solar_day_shift"]) is int, "bazi.input.solar_day_shift: нужен целый сдвиг")
     try:
-        birth_utc = (wall - timedelta(hours=bo)).date()
+        birth_utc = wall_to_utc(wall, bo).date()
     except OverflowError as exc:
         raise cli_errors.InputError("момент рождения в UTC выходит за диапазон календаря") from exc
     _require(as_of >= birth, "--as-of не может быть раньше рождения")

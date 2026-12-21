@@ -19,8 +19,9 @@ jyotish.py — Джйотиш (ведическая астрология). Си�
 """
 import sys
 from datetime import datetime, timezone, timedelta
+import cli_errors
 import ephem_core as ec
-from chart_input import birth_utc, coordinates, format_offset, parse_date
+from chart_input import birth_with_meta, coordinates, parse_date
 
 NAK_DEG = 40.0 / 3.0   # 13°20′ = 13.3333°
 PADA_DEG = NAK_DEG / 4  # 3°20′
@@ -57,6 +58,7 @@ NAK_LORD = [DASHA_ORDER[i % 9] for i in range(27)]
 GRAHAS = [("sun", "Солнце (Сурья)"), ("moon", "Луна (Чандра)"), ("mars", "Марс (Мангала)"),
           ("mercury", "Меркурий (Будха)"), ("jupiter", "Юпитер (Гуру)"),
           ("venus", "Венера (Шукра)"), ("saturn", "Сатурн (Шани)")]
+CONVENTIONS = "аянамша Лахири; дома знаковые; даша Вимшоттари; Раху — средний узел"
 YEAR_DAYS = 365.2425
 
 
@@ -143,6 +145,19 @@ def _yogas(graha_rashi, moon_rashi):
     return found
 
 
+def _lagna(jd, lat, lon_geo):
+    asc, _ = ec.ascendant(jd, lat, lon_geo, sidereal=True, hsys=b"W")
+    return asc, _rashi(asc)
+
+
+def window_values(jd, lat, lon_geo):
+    """Знак Лагны и накшатра Луны на шаге сетки, без остальных грах и даш."""
+    _, lagna = _lagna(jd, lat, lon_geo)
+    moon = ec.longitudes(jd, sidereal=True, bodies=("moon",))["moon"]
+    nak, _ = _nakshatra(moon["lon"])
+    return {"lagna": RASHI[lagna][0], "moon_nakshatra": NAKSHATRAS[nak]}
+
+
 def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
     coordinates(lat, lon_geo)
     if as_of is None:
@@ -154,13 +169,12 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
     else:
         as_of = as_of.astimezone(timezone.utc)
     jd = ec.jd_ut(birth_dt_utc)
-    sid = ec.longitudes(jd, sidereal=True)
-    asc, _ = ec.ascendant(jd, lat, lon_geo, sidereal=True, hsys=b"W")
-    lagna_rashi = _rashi(asc)
+    bodies = [*GRAHAS, ("node_mean", "Раху")]
+    sid = ec.longitudes(jd, sidereal=True, bodies=[key for key, _ in bodies])
+    asc, lagna_rashi = _lagna(jd, lat, lon_geo)
 
     d9_lagna = _navamsa(asc)
     grahas, graha_rashi = [], {}
-    bodies = list(GRAHAS) + [("node_mean", "Раху")]
     for key, ru in bodies:
         gl = sid[key]["lon"]
         ri = _rashi(gl); ni, pada = _nakshatra(gl); d9 = _navamsa(gl)
@@ -194,7 +208,7 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
     # «Западный взгляд»: тропические Солнце/Луна/асцендент — мостик к привычному
     # «я Близнецы». Те же тела и тот же момент, другой отсчёт круга (от равноденствия,
     # а не от звёзд) — НЕ отдельная система и НЕ новая информация.
-    trop = ec.longitudes(jd, sidereal=False)
+    trop = ec.longitudes(jd, sidereal=False, bodies=("sun", "moon"))
     asc_trop, _ = ec.ascendant(jd, lat, lon_geo, sidereal=False, hsys=b"W")
 
     def _trop_point(tl):
@@ -210,7 +224,7 @@ def build_chart(birth_dt_utc, lat, lon_geo, as_of=None, meta=None):
         return {"lord": p["lord"], "from": fmt(p["start"]), "to": fmt(p["end"])} if p else None
     return {
         "system": "jyotish", "input": meta or {},
-        "conventions": "аянамша Лахири; дома знаковые; даша Вимшоттари; Раху — средний узел",
+        "conventions": CONVENTIONS,
         "ayanamsa": ayan,
         "lagna": {"degree": round(asc, 3), "rashi": RASHI[lagna_rashi][0],
                   "rashi_sanskrit": RASHI[lagna_rashi][1]},
@@ -359,6 +373,17 @@ def _test():
     return ok
 
 
+@cli_errors.parser
+def parse_as_of(value):
+    """Дата означает полночь UTC; у момента сохраняем точность до микросекунд."""
+    if "T" not in value:
+        return datetime.combine(parse_date(value), datetime.min.time(), timezone.utc)
+    moment = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    if moment.tzinfo is not None:
+        return moment.astimezone(timezone.utc)
+    return moment.replace(tzinfo=timezone.utc)
+
+
 def _cli():
     _USAGE = ("jyotish.py YYYY-MM-DD HH:MM LAT LON ОФФСЕТ [--as-of YYYY-MM-DD|YYYY-MM-DDTHH:MM:SS+00:00] [--json] | "
               "jyotish.py --test   (оффсет UTC обязателен: +3, -5, 8.5, UTC+4)")
@@ -374,20 +399,13 @@ def _cli():
                 sys.stderr.write(_USAGE + "\nОШИБКА: --as-of без даты\n")
                 sys.exit(2)
             try:
-                value = argv[i + 1]
-                if "T" in value:
-                    as_of = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
-                    if as_of.tzinfo is not None:
-                        as_of = as_of.astimezone(timezone.utc)  # переполнение при смене даты — ошибка ввода
-                else:
-                    as_of = datetime.combine(parse_date(value), datetime.min.time(), timezone.utc)
+                as_of = parse_as_of(argv[i + 1])
             except ValueError:
                 sys.stderr.write(f"{_USAGE}\nОШИБКА: не разобрал --as-of «{argv[i + 1]}»\n")
                 sys.exit(2)
             del argv[i:i + 2]
-        dt_utc, tz = birth_utc(argv[0], argv[1], argv[4:])
-        ch = build_chart(dt_utc, float(argv[2]), float(argv[3]), as_of=as_of,
-                          meta={"birth_local": f"{argv[0]} {argv[1]} UTC{format_offset(tz)}"})
+        dt_utc, meta = birth_with_meta(argv[0], argv[1], argv[4:])
+        ch = build_chart(dt_utc, float(argv[2]), float(argv[3]), as_of=as_of, meta=meta)
         if "--json" in sys.argv:
             emit("jyotish", ch)
         else:
@@ -404,5 +422,4 @@ def _cli():
 
 
 if __name__ == "__main__":
-    import cli_errors
     cli_errors.run(_cli)

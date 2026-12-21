@@ -18,6 +18,8 @@ import sys
 import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from chart_input import checked_offset, parse_clock, parse_date
+from cli_errors import InputError
 from json_contract import versioned
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -56,30 +58,29 @@ def _city_index():
     return names, {n.lower().replace("ё", "е"): n for n in names}
 
 
-def _iso_date(value, label):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        raise BadRequest(f"{label}: нужен формат ГГГГ-ММ-ДД")
+def _form_date(value, label):
     try:
-        d = date.fromisoformat(value)
-    except ValueError:
-        raise BadRequest(f"{label}: такой даты нет в календаре")
+        d = parse_date(value)
+    except InputError as exc:
+        raise BadRequest(f"{label}: нужен формат ГГГГ-ММ-ДД") from exc
+    except ValueError as exc:
+        raise BadRequest(f"{label}: такой даты нет в календаре") from exc
     if not YEARS[0] <= d.year <= YEARS[1]:
         raise BadRequest(f"{label}: поддерживаются годы {YEARS[0]}–{YEARS[1]}")
-    return value
+    return d
 
 
 def parse_params(body, city_lookup):
     """Проверить ввод формы и вернуть аргументы для bazi_chart. Всё, что не прошло проверку, — BadRequest."""
     if not isinstance(body, dict):
         raise BadRequest("ожидается JSON-объект")
-    out = {"date": _iso_date(body.get("date"), "Дата рождения")}
+    day = _form_date(body.get("date"), "Дата рождения")
     time = body.get("time")
-    if time in (None, ""):
-        out["time"] = None
-    elif isinstance(time, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", time):
-        out["time"] = time
-    else:
-        raise BadRequest("Время: нужен формат ЧЧ:ММ или пусто, если время неизвестно")
+    try:
+        clock = parse_clock(time) if time not in (None, "") else None
+    except (InputError, ValueError) as exc:
+        raise BadRequest("Время: нужен формат ЧЧ:ММ или пусто, если время неизвестно") from exc
+    out = {"date": day.isoformat(), "time": time if clock is not None else None}
     gender = {"М": "М", "Ж": "Ж", "M": "М", "F": "Ж"}.get(body.get("gender") if isinstance(body.get("gender"), str) else "")
     if not gender:
         raise BadRequest("Пол: М или Ж (нужен для направления столпов удачи)")
@@ -93,10 +94,8 @@ def parse_params(body, city_lookup):
         out["city"], out["utc_offset"] = city_lookup[key], None
         # Показываем выбор только при двух действительных вариантах этой минуты.
         try:
-            if out["time"]:
-                y, m, d = map(int, out["date"].split("-"))
-                hh, mm = map(int, out["time"].split(":"))
-                historical_utc_offset(out["city"], y, m, d, hh, mm)
+            if clock is not None:
+                historical_utc_offset(out["city"], day.year, day.month, day.day, clock.hour, clock.minute)
         except AmbiguousLocalTime as exc:
             if isinstance(offset, bool) or offset not in exc.offsets:
                 raise BadRequest(str(exc), 422, offsets=exc.offsets) from exc
@@ -107,13 +106,16 @@ def parse_params(body, city_lookup):
             if offset not in (None, ""):
                 raise BadRequest("Задайте что-то одно: город из базы или пояс вручную")
     elif offset not in (None, ""):
-        if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not -12 <= offset <= 14 or (offset * 4) % 1:
-            raise BadRequest("Пояс: число от −12 до +14 с шагом 0.25 (например 3 или 5.5)")
+        try:
+            if (checked_offset(offset) * 4) % 1:
+                raise InputError("смещение не кратно четверти часа")
+        except InputError as exc:
+            raise BadRequest("Пояс: число от −12 до +14 с шагом 0.25 (например 3 или 5.5)") from exc
         out["city"], out["utc_offset"] = None, offset
     else:
         raise BadRequest("Нужен город из базы или пояс UTC: без пояса Ба Цзы не считается")
     as_of = body.get("as_of")
-    out["as_of"] = _iso_date(as_of, "Дата прогноза") if as_of not in (None, "") else None
+    out["as_of"] = _form_date(as_of, "Дата прогноза").isoformat() if as_of not in (None, "") else None
     return out
 
 

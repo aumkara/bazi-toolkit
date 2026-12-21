@@ -3,14 +3,14 @@
 # Copyright (C) 2026 Tim
 """mcp_server.py — MCP-сервер над калькуляторами проекта (issue #21).
 
-Один процесс (stdio) отдаёт любому MCP-клиенту (OpenCode, Claude Desktop, Cursor…) те же JSON, что получают
-скиллы через CLI — без знания пути к репозиторию. Новой логики нет: каждый инструмент запускает
-соответствующий калькулятор под `.venv/bin/python` и возвращает его `--json` как есть (включая все honesty-поля:
+Сервер (stdio) отдаёт любому MCP-клиенту (OpenCode, Claude Desktop, Cursor…) те же JSON, что получают
+скиллы через CLI. Для подключения калькуляторы последовательно вызываются в одном отдельном процессе
+под `.venv/bin/python`. В ответе — `--json` калькулятора (включая все honesty-поля:
 boundary_warnings, tz_note, conventions, fragile_activations, losar…). Образец — cantian-ai/bazi-mcp и
 bazaar-of-fates (docs/related_projects.md §4 п. 6).
 
 Запуск (stdio):           .venv/bin/python mcp_server.py
-Самопроверка:             .venv/bin/python mcp_server.py --selftest   (функции + протокол в памяти, если mcp установлен)
+Самопроверка:             .venv/bin/python mcp_server.py --selftest   (функции + протокол в памяти и по stdio, если mcp установлен)
 Ошибки: функции-инструменты возвращают {"error": текст, "kind": input|internal} (так их читает веб-страница), а для
 MCP-клиента обёртка _as_tool превращает отказ в результат с isError=true.
 Подключение в OpenCode:   opencode mcp add bazi --global -- /abs/path/.venv/bin/python /abs/path/mcp_server.py (см. README)
@@ -20,8 +20,10 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import Any, Literal, get_args
-from chart_input import checked_offset, format_offset, parse_clock, parse_date
+from chart_input import checked_offset, format_offset, parse_clock, parse_date, parse_wall
 from cli_errors import InputError
 from json_contract import SchemaError, check_header, versioned
 
@@ -33,15 +35,40 @@ if not os.path.exists(PY):
 
 TIMEOUT = 300   # секунд на один расчёт
 Gender = Literal["М", "Ж", "м", "ж", "M", "F", "m", "f", "male", "female", "мужской", "женский"]
+_worker = ContextVar("mcp_calculator", default=None)
+
+
+@asynccontextmanager
+async def _lifespan(server):
+    """Процесс запускается при первом расчёте и закрывается вместе с подключением."""
+    from json_worker import JsonWorker
+
+    with JsonWorker([PY, "-B", os.path.join(DIR, "mcp_worker.py")], DIR) as worker:
+        yield worker
+
+
+def _decode(reply):
+    if (not isinstance(reply, list) or len(reply) != 3 or type(reply[0]) is not int
+            or not isinstance(reply[1], str) or not isinstance(reply[2], str)):
+        raise RuntimeError("некорректный ответ процесса расчёта")
+    return subprocess.CompletedProcess([], *reply)
 
 
 def _run(script: str, args: list[str]) -> dict[str, Any]:
     """Запустить калькулятор и вернуть его JSON. Отказ — словарь {"error": текст, "kind": input|internal}:
     так его читают и веб-страница, и MCP (там он превращается в результат с isError, см. _as_tool)."""
     try:
-        p = subprocess.run([PY, os.path.join(DIR, script), *args, "--json"], capture_output=True, text=True, cwd=DIR, timeout=TIMEOUT)
-    except subprocess.TimeoutExpired:
+        worker = _worker.get()
+        if worker is None:
+            # Прямые вызовы Python, включая многопоточный web.py, остаются разовыми CLI.
+            p = subprocess.run([PY, os.path.join(DIR, script), *args, "--json"],
+                               capture_output=True, text=True, cwd=DIR, timeout=TIMEOUT)
+        else:
+            p = worker.request([script, args], TIMEOUT, _decode)
+    except (subprocess.TimeoutExpired, TimeoutError):
         return {"error": f"{script} не ответил за {TIMEOUT} с", "kind": "internal", "script": script}
+    except (OSError, RuntimeError, UnicodeError) as exc:
+        return {"error": f"{script}: сбой процесса расчёта: {exc}", "kind": "internal", "script": script}
     try:
         data = json.loads(p.stdout) if p.stdout.strip() else None
     except json.JSONDecodeError:
@@ -75,8 +102,7 @@ def _moment_args(value):
     """Момент MCP обязателен: никакие его части не должны стать флагами CLI."""
     try:
         day, clock = value.split()
-        parse_date(day)
-        parse_clock(clock)
+        parse_wall(day, clock)
     except (ValueError, InputError, AttributeError) as exc:
         raise InputError("datetime_local — нужны действительные дата и время «ГГГГ-ММ-ДД ЧЧ:ММ»") from exc
     return [day, clock]
@@ -132,8 +158,7 @@ def historical_utc_offset(city: str, date: str, time: str | None = None,
 def _place(city, date, time, lat, lon, utc_offset):
     """city → (lat, lon, utc_offset, tz_note) через historical_utc_offset; без city — как передано."""
     try:
-        parse_date(date)
-        parse_clock(time)
+        parse_wall(date, time)
         if utc_offset is not None:
             checked_offset(utc_offset)
     except (InputError, ValueError) as exc:
@@ -312,7 +337,19 @@ def build_server():
     """Собрать MCP-сервер (без запуска транспорта) — его же поднимает в памяти --selftest."""
     from mcp.server.mcpserver import MCPServer
     from mcp.types import ToolAnnotations
-    server = MCPServer(name="bazi", instructions=(
+
+    class CalculatorServer(MCPServer):
+        async def call_tool(self, name, arguments, context=None):
+            # По stdio обработчик запроса может не наследовать ContextVar из lifespan.
+            # SDK передаёт объект подключения в контексте самого запроса.
+            worker = context.request_context.lifespan_context if context is not None else None
+            token = _worker.set(worker)
+            try:
+                return await super().call_tool(name, arguments, context)
+            finally:
+                _worker.reset(token)
+
+    server = CalculatorServer(name="bazi", lifespan=_lifespan, log_level="WARNING", instructions=(
         "Калькуляторы китайской и ведической метафизики (Swiss Ephemeris). Считает код; интерпретация — за "
         "клиентом. Для bazi_chart и ziwei_chart нужен явный gender (М или Ж), при отсутствии уточни у пользователя. "
         "Пояс для Ба Цзы задавай городом (historical_utc_offset/city) — исторические пояса СССР и "
@@ -391,6 +428,9 @@ def _selftest_protocol() -> bool:
             chk(len(tools) == len(TOOLS) and not r.is_error and result.get("utc_offset") == 4
                 and result.get("schema") == "historical_utc_offset" and result.get("schema_version") == 1,
                 f"MCP по stdio (отдельный процесс): {len(tools)} инструментов, historical_utc_offset v1 → UTC+4")
+            r = await client.call_tool("meihua_cast", {"numbers": [17, 29]})
+            chk(not r.is_error and (r.structured_content or {}).get("ben_gua", {}).get("number") == 44,
+                "MCP по stdio: расчёт через отдельный процесс → гексаграмма 44")
 
     anyio.run(go)
     return ok

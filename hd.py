@@ -24,14 +24,14 @@ hd.py — Дизайн Человека (Human Design).
     движки истинного узла расходятся до ~0.5′ (тоновый бин 1.56′); ворота/линия/ЦВЕТ узлов
     устойчивы (цветовой бин 9.4′) → среда надёжна. ОПИСАНИЯ подтипов — пересказы (см. phs.note).
 
-Конвенция узлов: СРЕДНИЙ узел по умолчанию [требует сверки с Jovian]. Влияет на
-ворота Узлов → на каналы/центры с их участием.
+Конвенция узлов: истинный узел по умолчанию. Сравнение со средним узлом
+показывает, меняются ли определённые центры или Тип.
 """
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 import ephem_core as ec
-from chart_input import birth_utc, format_offset
+from chart_input import birth_with_meta
 
 # ── выверенное колесо ───────────────────────────────────────────────────────
 WHEEL = [41, 19, 13, 49, 30, 55, 37, 63, 22, 36, 25, 17, 21, 51, 42, 3,
@@ -144,16 +144,25 @@ def _minutes_to_boundary(within_deg, span, speed_deg_per_day):
     return min(span - within_deg, within_deg) / v * 24 * 60
 
 
+def _gate_lines(positions):
+    """Ворота, линия и остаток до округления долгот в JSON."""
+    return {side: {body: gate_line(p["lon"]) for body, p in planets.items()}
+            for side, planets in positions.items()}
+
+
 def activations(birth_dt_utc, node=DEFAULT_NODE):
-    jd_p = ec.jd_ut(birth_dt_utc)
-    jd_d = ec.design_jd(jd_p)
+    bodies = hd_bodies(node)
+    jd_d, positions = ec.design_longitudes(ec.jd_ut(birth_dt_utc), personality=bodies, design=bodies)
+    return _activations(jd_d, positions, _gate_lines(positions), node)
+
+
+def _activations(jd_d, positions, lines, node):
     out = {"design_jd": jd_d}
-    for key, jd in (("personality", jd_p), ("design", jd_d)):
-        lons = ec.longitudes(jd, sidereal=False)
+    for key, lons in positions.items():
         items = []
         for b in hd_bodies(node):
             lon, spd = lons[b]["lon"], lons[b]["speed"]
-            g, ln, wl = gate_line(lon)
+            g, ln, wl = lines[key][b]
             color, tone, base, wc, wt = line_substructure(wl)
             items.append({"body": b, "body_ru": BODY_RU[b], "lon": round(lon, 4),
                           "gate": g, "line": ln,
@@ -235,13 +244,22 @@ def _cross_angle(p_sun_line, d_sun_line):
     return "Правосторонний крест (личная судьба)"
 
 
-def _resolve_node(jd_p, jd_d, node):
-    active = set()
-    for jd in (jd_p, jd_d):
-        L = ec.longitudes(jd)
-        for b in hd_bodies(node):
-            active.add(gate_line(L[b]["lon"])[0])
-    return _defined(active)
+def _resolve_node(lines, node):
+    bodies = hd_bodies(node)
+    return _defined({side[b][0] for side in lines.values() for b in bodies})
+
+
+def window_values(jd, node=DEFAULT_NODE):
+    """Тип, Авторитет и Профиль на шаге сетки, без PHS и сравнения конвенций."""
+    bodies = hd_bodies(node)
+    _, positions = ec.design_longitudes(jd, personality=bodies, design=bodies)
+    lines = _gate_lines(positions)
+    centers, channels = _resolve_node(lines, node)
+    return {
+        "type": _type(centers, channels),
+        "authority": _authority(centers),
+        "profile": f"{lines['personality']['sun'][1]}/{lines['design']['sun'][1]}",
+    }
 
 
 # ── PHS (Primary Health System) ──────────────────────────────────────────────
@@ -257,11 +275,10 @@ DETERMINATION_RU = {1: ("Аппетит", "Последовательный", "�
 ENVIRONMENT_RU = {1: "Пещеры", 2: "Рынки", 3: "Кухни", 4: "Горы", 5: "Долины", 6: "Берега"}
 
 
-def _phs(jd_d, node):
+def _phs(positions, lines, node):
     """PHS из точных долгот момента Дизайна (без потери точности на округлении JSON)."""
-    L = ec.longitudes(jd_d, sidereal=False)
-    sun_lon, sun_spd = L["sun"]["lon"], L["sun"]["speed"]
-    _, _, wl = gate_line(sun_lon)
+    sun_spd = positions["sun"]["speed"]
+    _, _, wl = lines["sun"]
     color, tone, base, wc, wt = line_substructure(wl)
     v = abs(sun_spd)
     m_color = _minutes_to_boundary(wc, COLOR, sun_spd)
@@ -282,8 +299,8 @@ def _phs(jd_d, node):
     if m_color < 90:
         warnings.append(f"цвет Солнца Дизайна в {m_color:.0f} мин от границы с цветом {alt_color} "
                         f"(«{DETERMINATION_RU[alt_color][0]}») — детерминация ненадёжна, давать обе версии")
-    n_lon, n_spd = L[node]["lon"], L[node]["speed"]
-    _, _, nwl = gate_line(n_lon)
+    n_spd = positions[node]["speed"]
+    _, _, nwl = lines[node]
     ncolor, ntone, _, nwc, _ = line_substructure(nwl)
     return {
         "note": ("PHS — «как есть», не «что есть»: условия пищеварения, не списки продуктов. "
@@ -323,14 +340,15 @@ def _phs(jd_d, node):
 
 
 def build_chart(birth_dt_utc, meta=None, node=DEFAULT_NODE):
-    act = activations(birth_dt_utc, node)
-    jd_p = ec.jd_ut(birth_dt_utc); jd_d = act["design_jd"]
-    active = {a["gate"] for a in act["personality"]} | {a["gate"] for a in act["design"]}
-    defined_centers, def_chans = _defined(active)
+    # Обе конвенции узлов и PHS используют одни положения для Личности и Дизайна.
+    jd_d, positions = ec.design_longitudes(ec.jd_ut(birth_dt_utc))
+    lines = _gate_lines(positions)
+    act = _activations(jd_d, positions, lines, node)
+    defined_centers, def_chans = _resolve_node(lines, node)
     typ = _type(defined_centers, def_chans)
     # сверка конвенции узлов: расходится ли карта при альтернативной конвенции?
     _alt = "node_true" if node == "node_mean" else "node_mean"
-    _dc_alt, _ch_alt = _resolve_node(jd_p, jd_d, _alt)
+    _dc_alt, _ch_alt = _resolve_node(lines, _alt)
     _typ_alt = _type(_dc_alt, _ch_alt)
     convention_warnings = []
     if _dc_alt != defined_centers or _typ_alt != typ:
@@ -388,7 +406,7 @@ def build_chart(birth_dt_utc, meta=None, node=DEFAULT_NODE):
         "fragile_activations": [{"body": f"{a['body_ru']} ({'Личн' if a in act['personality'] else 'Диз'})",
                                  "gate_line": f"{a['gate']}.{a['line']}",
                                  "minutes": a["minutes_to_line_change"]} for a in fragile],
-        "phs": _phs(jd_d, node),
+        "phs": _phs(positions["design"], lines["design"], node),
         "node_convention": node,
         "convention_warnings": convention_warnings,
     }
@@ -498,8 +516,8 @@ def _cli():
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 4:
         from json_contract import emit
-        dt_utc, tz = birth_utc(sys.argv[1], sys.argv[2], sys.argv[3:])
-        ch = build_chart(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{format_offset(tz)}"})
+        dt_utc, meta = birth_with_meta(sys.argv[1], sys.argv[2], sys.argv[3:])
+        ch = build_chart(dt_utc, meta)
         if "--json" in sys.argv:
             emit("hd", ch)
         else:

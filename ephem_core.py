@@ -10,17 +10,17 @@ ephem_core.py — общий астрономический фундамент �
 (`dual_engine_max_diff`): если два движка расходятся > порога, это ловится в --test.
 
 Даёт:
-  • longitudes(jd, sidereal)      — эклиптич. долготы 13 тел (+ скорости °/сут)
+  • longitudes(jd, sidereal)      — эклиптич. долготы и скорости выбранных тел
   • design_jd(natal_jd)           — момент Дизайна (Солнце = натальное − 88° дуги)
+  • design_longitudes(natal_jd)   — положения тел для Личности и Дизайна
   • ayanamsa(jd)                  — аянамша Лахири (для сидерики Джйотиш)
   • ascendant(jd, lat, lon, sid)  — асцендент (Лагна)
   • dual_engine_max_diff(dt_utc)  — макс. расхождение swisseph↔ephem, угл. минуты
 
 Конвенции (named явно, потому что школы расходятся — см. AGENTS.md):
   • сидерика: аянамша Лахири (SIDM_LAHIRI)
-  • узлы: по умолчанию СРЕДНИЙ узел (mean node) — стандарт большинства Джйотиш;
-    истинный узел доступен как 'node_true'. Для Дизайна Человека выбор узла
-    проверяется отдельно при сверке с Jovian/Genetic Matrix.
+  • узлы: Джйотиш использует средний узел (node_mean), Дизайн Человека
+    по умолчанию — истинный (node_true). Полный набор включает оба.
 """
 from ephemeris import swe          # переиспользует swisseph + бутстрап-перезапуск под .venv
 import ephem                        # второй движок — только для сверки
@@ -38,6 +38,9 @@ _SWE_BODIES = {
     "mars": swe.MARS, "jupiter": swe.JUPITER, "saturn": swe.SATURN,
     "uranus": swe.URANUS, "neptune": swe.NEPTUNE, "pluto": swe.PLUTO,
 }
+_DIRECT = {**_SWE_BODIES, "node_mean": swe.MEAN_NODE, "node_true": swe.TRUE_NODE}
+_OPPOSITE = {"earth": "sun", "south_node_mean": "node_mean", "south_node_true": "node_true"}
+_ALL_BODIES = (*_DIRECT, *_OPPOSITE)
 _EPHEM_BODIES = {  # для двойной сверки (узлы PyEphem напрямую не даёт)
     "sun": ephem.Sun, "moon": ephem.Moon, "mercury": ephem.Mercury,
     "venus": ephem.Venus, "mars": ephem.Mars, "jupiter": ephem.Jupiter,
@@ -63,43 +66,66 @@ def dt_from_jd(jd):
     return datetime(y, m, d, hh, mi, ss, tzinfo=timezone.utc)
 
 
-def longitudes(jd, sidereal=False):
+def longitudes(jd, sidereal=False, *, bodies=None):
     """Эклиптич. долготы тел на момент jd (UT).
 
     Возвращает {имя: {"lon": °[0,360), "speed": °/сут}} для 10 планет +
     производные 'earth', 'node_mean', 'node_true', 'south_node_mean',
-    'south_node_true'. sidereal=True → долготы Лахири.
+    'south_node_true'. sidereal=True → долготы Лахири. Если переданы bodies,
+    возвращаются только перечисленные тела в заданном порядке.
     """
     flag = _FLAG | (swe.FLG_SIDEREAL if sidereal else 0)
+    return _positions(jd, flag, bodies)
+
+
+def _positions(jd, flag, bodies, sun=None):
+    """По одному запросу на исходное тело для этого момента и системы координат."""
+    raw = {} if sun is None else {"sun": sun}
     out = {}
-    for name, b in _SWE_BODIES.items():
-        xx = swe.calc_ut(jd, b, flag)[0]
-        out[name] = {"lon": xx[0] % 360, "speed": xx[3]}
-    for key, const in (("node_mean", swe.MEAN_NODE), ("node_true", swe.TRUE_NODE)):
-        xx = swe.calc_ut(jd, const, flag)[0]
-        out[key] = {"lon": xx[0] % 360, "speed": xx[3]}
-    # производные
-    out["earth"] = {"lon": (out["sun"]["lon"] + 180) % 360, "speed": out["sun"]["speed"]}
-    out["south_node_mean"] = {"lon": (out["node_mean"]["lon"] + 180) % 360, "speed": out["node_mean"]["speed"]}
-    out["south_node_true"] = {"lon": (out["node_true"]["lon"] + 180) % 360, "speed": out["node_true"]["speed"]}
+    for name in _ALL_BODIES if bodies is None else bodies:
+        source = _OPPOSITE.get(name, name)
+        if source not in raw:
+            raw[source] = swe.calc_ut(jd, _DIRECT[source], flag)[0]
+        xx = raw[source]
+        lon = xx[0] % 360
+        out[name] = {"lon": (lon + 180) % 360 if source != name else lon, "speed": xx[3]}
     return out
 
 
-def design_jd(natal_jd, tol_deg=1e-7, max_iter=60):
+_DESIGN_TOL = 1e-7
+_DESIGN_STEPS = 60
+
+
+def design_jd(natal_jd, tol_deg=_DESIGN_TOL, max_iter=_DESIGN_STEPS):
     """JD момента Дизайна Человека: когда Солнце было ровно на 88° дуги РАНЬШЕ
     натального (Sun_design = Sun_natal − 88°, mod 360). Ньютон по реальной
     скорости Солнца. ~88 дней до рождения."""
-    natal_sun = swe.calc_ut(natal_jd, swe.SUN, _FLAG)[0][0]
-    target = (natal_sun - 88.0) % 360
+    return _design_point(natal_jd, tol_deg, max_iter)[0]
+
+
+def _design_point(natal_jd, tol_deg, max_iter):
+    """Возвращает также точные положения Солнца для обоих моментов."""
+    natal_sun = swe.calc_ut(natal_jd, swe.SUN, _FLAG)[0]
+    target = (natal_sun[0] - 88.0) % 360
     jd = natal_jd - 88.0 / 0.9856  # сид Солнца ~0.9856°/сут
     for _ in range(max_iter):
         xx = swe.calc_ut(jd, swe.SUN, _FLAG)[0]
         lon, spd = xx[0], xx[3]
         diff = (target - lon + 180) % 360 - 180
         if abs(diff) < tol_deg:
-            break
+            return jd, natal_sun, xx
         jd += diff / spd
-    return jd
+    # После последнего шага Ньютона xx относится к предыдущему jd.
+    return jd, natal_sun, None
+
+
+def design_longitudes(natal_jd, *, personality=None, design=None):
+    """JD Дизайна и тропические положения на оба момента. Списки тел могут отличаться."""
+    jd_d, sun_p, sun_d = _design_point(natal_jd, _DESIGN_TOL, _DESIGN_STEPS)
+    return jd_d, {
+        "personality": _positions(natal_jd, _FLAG, personality, sun_p),
+        "design": _positions(jd_d, _FLAG, design, sun_d),
+    }
 
 
 def ayanamsa(jd):
@@ -132,7 +158,7 @@ def _ephem_lon(body_cls, dt_utc):
 def dual_engine_diffs(dt_utc):
     """Расхождения swisseph↔PyEphem по 10 телам, в угловых минутах. dict имя→′."""
     jd = jd_ut(dt_utc)
-    trop = longitudes(jd, sidereal=False)
+    trop = longitudes(jd, bodies=_EPHEM_BODIES)
     out = {}
     for name, cls in _EPHEM_BODIES.items():
         a = trop[name]["lon"]

@@ -488,12 +488,15 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
     if len(sys.argv) in (3, 4, 5):
+        from chart_input import parse_clock, parse_date, parse_offset
+        from cli_errors import InputError
         try:
-            y, m, d = map(int, sys.argv[2].split("-"))
-            hh, mm = map(int, sys.argv[3].split(":")) if len(sys.argv) >= 4 else (None, 0)
-            choice = float(sys.argv[4].upper().removeprefix("UTC")) if len(sys.argv) == 5 else None
-            off, note = historical_utc_offset(sys.argv[1], y, m, d, hh, mm, utc_offset=choice)
-        except (ValueError, KeyError) as exc:
+            day = parse_date(sys.argv[2], allow_unpadded=True)
+            clock = parse_clock(sys.argv[3], allow_unpadded=True) if len(sys.argv) >= 4 else None
+            choice = parse_offset(sys.argv[4]) if len(sys.argv) == 5 else None
+            hh, mm = (clock.hour, clock.minute) if clock is not None else (None, 0)
+            off, note = historical_utc_offset(sys.argv[1], day.year, day.month, day.day, hh, mm, utc_offset=choice)
+        except (ValueError, KeyError, OverflowError, InputError) as exc:
             print(f"ОШИБКА: {exc}", file=sys.stderr)
             sys.exit(2)
         print(f"UTC{off:+g}  {note}")

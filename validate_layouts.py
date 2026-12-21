@@ -5,15 +5,25 @@
 Для каждого рождения: гоняет 6 калькуляторов → JSON, строит все 23 SVG, эвристически
 проверяет, не вылезает ли текст/элемент за viewBox. Печатает матрицу проблем.
 
-Запуск: python3 validate_layouts.py [--render]   (--render = ещё и собрать PDF худших)
+Запуск: python3 validate_layouts.py [--check-only]   (без сохранения диагностических JSON)
 """
-import sys, os, re, json, subprocess, tempfile
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import json
+import math
+import os
+import sys
+import tempfile
+from xml.etree import ElementTree
+
 import infographics as ig
+from chart_input import format_offset, parse_wall
+from json_contract import check_header
+from json_worker import JsonWorker
 from timezones import historical_utc_offset
 from geo import resolve
 
 DIR = os.path.dirname(os.path.abspath(__file__))
+PY = os.path.join(DIR, ".venv", "bin", "python")
+TIMEOUT = 90
 
 # Разнообразные рождения (стресс раскладки: разные сезоны/времена/пол/эпохи; города из БД).
 BIRTHS = [
@@ -40,109 +50,134 @@ CHARTS = {
 }
 
 
-def run_calcs(date, time, gender, city, outdir):
-    """Гоняет 6 калькуляторов, кладёт *.json в outdir. Возвращает {имя: путь|None}."""
-    y, m, dd = (int(x) for x in date.split("-"))
-    hh, mm = map(int, time.split(":"))
-    off, _ = historical_utc_offset(city, y, m, dd, hh, mm)
+def _decode(reply, name):
+    code, stdout, stderr = reply
+    if type(code) is not int or code != 0:
+        raise RuntimeError(stderr.strip() or f"код выхода {code}")
+    chart = json.loads(stdout)
+    check_header(chart, name, allow_legacy=False)
+    if "error" in chart:
+        raise ValueError("вместо карты получена ошибка")
+    return chart, stdout
+
+
+def run_calcs(worker, date, time, gender, city, outdir):
+    """По одному вызову CLI на карту. Для графиков используем уже проверенный JSON из памяти."""
+    wall = parse_wall(date, time)
+    off, _ = historical_utc_offset(city, *wall.timetuple()[:5])
+    zone = format_offset(off)
     lat, lon = resolve(city)
     cmds = {
-        "bazi": ["bazi.py", date, time, gender, f"UTC+{off}", "--city", city, "--json"],
-        "hd": ["hd.py", date, time, f"+{off}", "--json"],
-        "jyotish": ["jyotish.py", date, time, str(lat), str(lon), f"+{off}", "--json"],
-        "matrix": ["matrix.py", date, "--json"],
-        "tibetan": ["tibetan.py", date, "--json"],
-        "gene_keys": ["gene_keys.py", date, time, f"+{off}", "--json"],
+        "bazi": [date, time, gender, f"UTC{zone}", "--city", city],
+        "hd": [date, time, zone],
+        "jyotish": [date, time, str(lat), str(lon), zone],
+        "matrix": [date],
+        "tibetan": [date],
+        "gene_keys": [date, time, zone],
     }
     out = {}
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     for name, args in cmds.items():
         try:
-            r = subprocess.run(["python3", os.path.join(DIR, args[0])] + args[1:],
-                               capture_output=True, text=True, timeout=90, env=env)
-            if r.returncode == 0 and r.stdout.strip().startswith("{"):
-                p = os.path.join(outdir, f"{name}.json")
-                open(p, "w").write(r.stdout)
-                out[name] = p
-            else:
-                out[name] = None
-                print(f"    ⚠ {name}: калькулятор не дал JSON ({(r.stderr or r.stdout)[:60].strip()})")
-        except Exception as e:
-            out[name] = None; print(f"    ⚠ {name}: {e}")
+            chart, raw = worker.request([name + ".py", args], TIMEOUT, lambda r: _decode(r, name))
+            if outdir is not None:
+                with open(os.path.join(outdir, f"{name}.json"), "x", encoding="utf-8") as file:
+                    file.write(raw)
+            out[name] = chart
+        except TimeoutError:
+            print(f"    ✗ {name}: нет ответа за {TIMEOUT} с")
+        except Exception as exc:
+            print(f"    ✗ {name}: {exc}")
     return out
 
 
 def overflow(svg):
     """Эвристика: координаты/оценочная ширина текста за пределами viewBox → список проблем."""
-    m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
-    if not m:
+    root = ElementTree.fromstring(svg)
+    if root.tag not in ("svg", "{http://www.w3.org/2000/svg}svg"):
+        return ["нет корневого элемента svg"]
+    if "viewBox" not in root.attrib:
         return ["нет viewBox"]
-    W, H = float(m.group(1)), float(m.group(2))
+    x0, y0, W, H = map(float, root.get("viewBox").split())
+    if x0 != 0 or y0 != 0 or not (0 < W < math.inf and 0 < H < math.inf):
+        return ["некорректный viewBox"]
     iss, MAR = [], 3.0
 
-    def num(attrs, name):
-        r = re.search(rf'\b{name}="(-?[\d.]+)"', attrs)
-        return float(r.group(1)) if r else None
+    def bounds(label, left, top, right, bottom):
+        if not -MAR <= left <= right <= W + MAR:
+            iss.append(f"{label} x[{left:.0f}..{right:.0f}] vs W={W:.0f}")
+        if not -MAR <= top <= bottom <= H + MAR:
+            iss.append(f"{label} y[{top:.0f}..{bottom:.0f}] vs H={H:.0f}")
 
-    for tm in re.finditer(r'<text\s([^>]*)>(.*?)</text>', svg, re.S):
-        attrs = tm.group(1); content = re.sub(r'<[^>]+>', '', tm.group(2))
-        x = num(attrs, "x") or 0.0
-        fs = num(attrs, "font-size") or 11.0
-        anc = (re.search(r'text-anchor="(\w+)"', attrs) or [None, "start"])[1]
-        w = len(content) * fs * 0.58
-        lo, hi = (x - w / 2, x + w / 2) if anc == "middle" else (x - w, x) if anc == "end" else (x, x + w)
-        y = num(attrs, "y")
-        if lo < -MAR or hi > W + MAR:
-            iss.append(f"текст «{content[:16]}» x[{lo:.0f}..{hi:.0f}] vs W={W:.0f}")
-        if y is not None and (y < -MAR or y > H + MAR):
-            iss.append(f"текст «{content[:16]}» y={y:.0f} vs H={H:.0f}")
-    for cm in re.finditer(r'<(rect|circle|line|polygon)\s([^>]*?)/?>', svg):
-        tag, a = cm.group(1), cm.group(2)
-        rx = num(a, "x"); rw = num(a, "width")
-        if rx is not None and (rx < -MAR or (rw and rx + rw > W + MAR)):
-            iss.append(f"{tag} x={rx:.0f}+{rw or 0:.0f} vs W={W:.0f}")
-        ry = num(a, "y"); rh = num(a, "height")
-        if ry is not None and (ry < -MAR or (rh and ry + rh > H + MAR)):
-            iss.append(f"{tag} y={ry:.0f}+{rh or 0:.0f} vs H={H:.0f}")
-        for ax in ("cx", "x1", "x2"):
-            v = num(a, ax)
-            if v is not None and (v < -MAR or v > W + MAR):
-                iss.append(f"{tag} {ax}={v:.0f} vs W={W:.0f}")
-        for ay in ("cy", "y1", "y2"):
-            v = num(a, ay)
-            if v is not None and (v < -MAR or v > H + MAR):
-                iss.append(f"{tag} {ay}={v:.0f} vs H={H:.0f}")
+    for el in root.iter():
+        tag = el.tag.rpartition("}")[2]
+        if tag == "text":
+            content = "".join(el.itertext())
+            x, y = float(el.get("x", 0)), float(el.get("y", 0))
+            w = len(content) * float(el.get("font-size", 11)) * 0.58
+            anchor = el.get("text-anchor")
+            lo = x - w / 2 if anchor == "middle" else x - w if anchor == "end" else x
+            bounds(f"текст «{content[:16]}»", lo, y, lo + w, y)
+        elif tag == "rect":
+            x, y = float(el.get("x", 0)), float(el.get("y", 0))
+            bounds(tag, x, y, x + float(el.get("width", 0)), y + float(el.get("height", 0)))
+        elif tag == "circle":
+            x, y, r = float(el.get("cx", 0)), float(el.get("cy", 0)), float(el.get("r", 0))
+            bounds(tag, x - r, y - r, x + r, y + r)
+        elif tag == "line":
+            for i in ("1", "2"):
+                x, y = float(el.get("x" + i, 0)), float(el.get("y" + i, 0))
+                bounds(tag, x, y, x, y)
+        elif tag == "polygon":
+            coords = el.get("points", "").replace(",", " ").split()
+            if len(coords) < 6 or len(coords) % 2:
+                iss.append("некорректные точки polygon")
+            for x, y in zip(coords[::2], coords[1::2]):
+                x, y = float(x), float(y)
+                bounds(tag, x, y, x, y)
     return iss
 
 
-def main():
-    tmp = tempfile.mkdtemp(prefix="validate_")
-    total_issues, chart_fail = 0, {}
+def validate(worker, tmp):
+    total_issues, checked, chart_fail = 0, 0, {}
+    expected = len(BIRTHS) * sum(map(len, CHARTS.values()))
     for bi, (date, time, gender, city) in enumerate(BIRTHS):
-        od = os.path.join(tmp, str(bi)); os.makedirs(od, exist_ok=True)
         print(f"\n=== [{bi}] {date} {time} {gender} {city} ===")
-        jsons = run_calcs(date, time, gender, city, od)
+        outdir = os.path.join(tmp, str(bi)) if tmp else None
+        if outdir:
+            os.mkdir(outdir)
+        charts = run_calcs(worker, date, time, gender, city, outdir)
         for src, fns in CHARTS.items():
-            path = jsons.get(src)
-            if not path:
+            if src not in charts:
+                print(f"    ✗ {src}: нет карты для {len(fns)} графиков")
                 continue
-            d = json.load(open(path, encoding="utf-8"))
             for fn in fns:
                 try:
-                    svg = getattr(ig, fn)(d)
+                    svg = getattr(ig, fn)(charts[src])
+                    iss = overflow(svg)
+                    checked += 1
                 except Exception as e:
                     print(f"    ✗ {fn}: ИСКЛЮЧЕНИЕ {e}")
                     chart_fail[fn] = chart_fail.get(fn, 0) + 1
                     continue
-                iss = overflow(svg)
                 if iss:
                     total_issues += len(iss)
                     chart_fail[fn] = chart_fail.get(fn, 0) + 1
                     print(f"    ⚠ {fn}: " + "; ".join(iss[:4]) + (" …" if len(iss) > 4 else ""))
-    print(f"\n══════ ИТОГ: {total_issues} проблем раскладки; "
-          f"графики с проблемами: {sorted(chart_fail.items(), key=lambda x:-x[1]) or 'нет — чисто'}")
-    print(f"JSON-ы рождений: {tmp}")
+    print(f"\n══════ ИТОГ: {total_issues} проблем раскладки; проверено SVG: {checked}/{expected}")
+    if chart_fail:
+        print(f"Графики с проблемами: {sorted(chart_fail.items(), key=lambda x: -x[1])}")
+    return int(not expected or checked != expected or total_issues != 0)
+
+
+def main():
+    tmp = None if "--check-only" in sys.argv else tempfile.mkdtemp(prefix="validate_")
+    command = [PY if os.path.exists(PY) else sys.executable, "-B", "mcp_worker.py", "--layouts"]
+    with JsonWorker(command, DIR) as worker:
+        result = validate(worker, tmp)
+    if tmp:
+        print(f"JSON-ы рождений: {tmp}")
+    return result
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

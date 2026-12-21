@@ -11,6 +11,7 @@
     python3 ziwei.py --test
 """
 import sys
+from chart_input import parse_date
 from json_contract import emit
 
 STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
@@ -451,37 +452,41 @@ def main():
         return ys
 
     if args[0] in ('--lunar', '--solar'):
-        source = {"calendar": "lunar"}
+        import cli_errors
+        birth = None
         if args[0] == '--lunar':
             ly = int(args[1])
             lm = int(args[2])
             ld = int(args[3])
-            lh = int(args[4])
-            gender_arg = args[5]
-            rest = args[6:]
-        else:
-            y, m, d = [int(x) for x in args[1].split('-')]
-            lunar = solar_to_lunar(y, m, d)
-            ly, lm, ld = lunar["year"], lunar["month"], lunar["day"]
-            lh = int(args[2])
-            gender_arg = args[3]
             rest = args[4:]
-            source = {
-                "calendar": "gregorian",
-                "date": f"{y}-{m:02d}-{d:02d}",
-                "converted_lunar": lunar,
-            }
+        else:
+            birth = parse_date(args[1], allow_unpadded=True)
+            rest = args[2:]
 
-        import cli_errors
+        # Ошибки ввода должны быть видны и без необязательного конвертера sxtwl.
+        lh = int(rest[0])
+        if not 0 <= lh <= 23:
+            raise cli_errors.InputError("час вне диапазона 0–23")
+        gender_arg = rest[1]
         if gender_arg in ('М','м','M','m','male'):
             gender = "мужской"
         elif gender_arg in ('Ж','ж','F','f','female'):
             gender = "женский"
         else:
             raise cli_errors.InputError(f"пол «{gender_arg}» — ожидается М или Ж")
-        if not (1 <= lm <= 12 and 1 <= ld <= 30 and 0 <= lh <= 23):
-            raise cli_errors.InputError(f"лунная дата и час вне диапазона: месяц {lm} (1–12), день {ld} (1–30), час {lh} (0–23)")
-        ys = parse_stem(rest)
+        ys = parse_stem(rest[2:])
+
+        source = {"calendar": "lunar"}
+        if birth is not None:
+            lunar = solar_to_lunar(birth.year, birth.month, birth.day)
+            ly, lm, ld = lunar["year"], lunar["month"], lunar["day"]
+            source = {
+                "calendar": "gregorian",
+                "date": f"{birth.year}-{birth.month:02d}-{birth.day:02d}",
+                "converted_lunar": lunar,
+            }
+        if not (1 <= lm <= 12 and 1 <= ld <= 30):
+            raise cli_errors.InputError(f"лунная дата вне диапазона: месяц {lm} (1–12), день {ld} (1–30)")
 
         chart = build_chart(ly, lm, ld, lh, gender, year_stem_idx=ys)
         if json_mode:

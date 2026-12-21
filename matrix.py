@@ -110,9 +110,10 @@ def _cli():
     if "--test" in sys.argv:
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 2 and "-" in sys.argv[1]:
+        from chart_input import parse_date
         from json_contract import emit
-        y, m, d = map(int, sys.argv[1].split("-"))
-        mx = build_matrix(date(y, m, d), {"birth": sys.argv[1]})
+        birth = parse_date(sys.argv[1], allow_unpadded=True)
+        mx = build_matrix(birth, {"birth": sys.argv[1]})
         if "--json" in sys.argv:
             emit("matrix", mx)
         else:

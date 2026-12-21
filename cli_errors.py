@@ -117,6 +117,8 @@ def _exit_nonzero(code, last_stderr_line):
 def run(main, entry=None):
     """Выполнить main() калькулятора под общим обработчиком ошибок и завершить процесс с кодом по контракту.
     entry — функция-точка входа, если main обёрнут (например, lambda): по ней отличается разбор ввода от расчёта."""
+    global _reported
+    _reported = False  # в процессе MCP предыдущая ошибка уже получила собственный JSON
     entry = entry or main
     real, tee = sys.stderr, _Tee(sys.stderr)
     sys.stderr = tee

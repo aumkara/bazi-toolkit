@@ -12,20 +12,16 @@
     python3 qimen.py 2026-04-08 14:30 UTC+3 --method zhirun   # 置闰 (超神接气); по умолчанию 拆补
     python3 qimen.py --test
 """
-import sys, math
-from datetime import datetime, timedelta, timezone
+import sys
+from datetime import datetime, timedelta
 import cli_errors
-from chart_input import parse_clock, parse_date, parse_offset
+from chart_input import fixed_zone, parse_offset, parse_wall, wall_to_utc
 from json_contract import emit
 
-# Импорт астрономии из jieqi.py
-import os; sys.path.insert(0, os.path.dirname(__file__))
-from jieqi import (get_solar_terms, julian_day, find_solar_term as find_term,
-                    STEMS as _S, BRANCHES as _B)
-from jieqi import jd_to_datetime as jd_to_dt
-
-STEMS = _S
-BRANCHES = _B
+# Для 23:xx Ци Мэнь берёт ствол текущего дня.
+from jieqi import (BRANCHES, CALENDAR_TERMS, SOLAR_TERMS, STEMS, day_indices as day_pillar,
+                   day_number as _jdn, hour_indices as hour_pillar, minutes_to_hour_boundary,
+                   solar_interval, term_utc)
 
 # ═══════════════════════════════════════════════════════════════
 # КОНСТАНТЫ
@@ -58,30 +54,13 @@ JU = {
 }
 
 # 24 солнечных термина с долготой (все 24, не только Цзе)
-ALL_TERMS = [
-    (315,'立春'),(330,'雨水'),(345,'惊蛰'),(0,'春分'),
-    (15,'清明'),(30,'谷雨'),(45,'立夏'),(60,'小满'),
-    (75,'芒种'),(90,'夏至'),(105,'小暑'),(120,'大暑'),
-    (135,'立秋'),(150,'处暑'),(165,'白露'),(180,'秋分'),
-    (195,'寒露'),(210,'霜降'),(225,'立冬'),(240,'小雪'),
-    (255,'大雪'),(270,'冬至'),(285,'小寒'),(300,'大寒'),
-]
+ALL_TERMS = [row[:2] for row in SOLAR_TERMS]
 
 YANG_TERMS = {'冬至','小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种'}
 
 # ═══════════════════════════════════════════════════════════════
 # ВЫЧИСЛЕНИЯ
 # ═══════════════════════════════════════════════════════════════
-
-def day_pillar(y, m, d):
-    jdn = int(julian_day(y,m,d,12)+0.5)
-    return (jdn+9)%10, (jdn+1)%12
-
-def hour_pillar(ds, h):
-    bi = 0 if h==23 else ((h+1)//2)%12
-    base = [0,2,4,6,8]
-    si = (base[ds%5]+bi)%10
-    return si, bi
 
 def get_xun(si, bi):
     offset = si
@@ -90,22 +69,9 @@ def get_xun(si, bi):
 
 def current_solar_term(y, m, d, h, mi, tz_off):
     """Определить текущий солнечный термин."""
-    target = datetime(y,m,d,h,mi,tzinfo=timezone(timedelta(hours=tz_off))).astimezone(timezone.utc)
-    terms = []
-    for yr in [y-1, y, y+1]:
-        for lon, name in ALL_TERMS:
-            jd = find_term(yr, lon)
-            dt = jd_to_dt(jd)
-            terms.append((dt, name))
-    terms.sort(key=lambda x: x[0])
-    current = None
-    current_start = None
-    for i in range(len(terms)-1):
-        if terms[i][0] <= target < terms[i+1][0]:
-            current = terms[i][1]
-            current_start = terms[i][0]
-            break
-    return current, current_start
+    target = wall_to_utc(datetime(y, m, d, h, mi), tz_off)
+    current, _ = solar_interval(target)
+    return current.name, current.utc
 
 def determine_yuan(ds, db):
     """拆补法: 0=上元, 1=中元, 2=下元 — по 符头 дня (ближайший 甲- или 己-день, он же начало пятидневки).
@@ -127,24 +93,10 @@ ZHIRUN_THRESHOLD = 8       # 闰, когда на 芒种/大雪 день тер�
                            # так же у независимой реализации Ciallo («首尾并数，即实差八日以上»). --zhirun-threshold 9 — чтение
                            # «实差九日» (современные пересказы «超神大于九日»); расходятся только в годы с 超神 ровно 8 (2010/2013/2016).
 
-def _jdn(y, m, d):
-    return int(julian_day(y, m, d, 12) + 0.5)
-
 def shang_yuan_futou(jdn):
     """JDN дня 上元-符头 (甲子/甲午/己卯/己酉), открывающего 15-дневный блок, в который входит день jdn.
     甲子 ⇔ jdn ≡ 11 (mod 60), остальные 上元-符头 — через 15 дней."""
     return jdn - (jdn + 4) % 15
-
-def _terms_local(y_from, y_to, tz_off):
-    """[(jdn локального дня термина, имя, datetime)] для всех 24 节气 за годы y_from..y_to, по порядку."""
-    tz = timezone(timedelta(hours=tz_off))
-    out = []
-    for yr in range(y_from, y_to + 1):
-        for lon, name in ALL_TERMS:
-            dt = jd_to_dt(find_term(yr, lon)).astimezone(tz)
-            out.append((_jdn(dt.year, dt.month, dt.day), name, dt))
-    out.sort(key=lambda t: t[0])
-    return out
 
 def zhirun_assign(y, m, d, tz_off, threshold=None):
     """置闰法 (超神接气): какому 节气 принадлежит 15-дневный блок (от 上元-符头), в который входит день.
@@ -159,20 +111,29 @@ def zhirun_assign(y, m, d, tz_off, threshold=None):
     как в опубликованном разборе (zyqmdj.com, 2024-12-21). Возвращает (термин, 超神 дней (>0 — 符头 раньше термина, <0 — 接气, 0 — 正授), 闰-блок?)."""
     threshold = ZHIRUN_THRESHOLD if threshold is None else threshold
     target = _jdn(y, m, d)
-    terms = _terms_local(y - 6, y + 1, tz_off)
-    i = next(k for k, t in enumerate(terms) if t[1] == '冬至')
-    F = shang_yuan_futou(terms[i][0])
-    while i < len(terms):
-        tj, name, _ = terms[i]
-        if F <= target < F + 15:
-            return name, tj - F, False
-        chao = tj - F
-        F += 15
-        if name in ('芒种', '大雪') and chao >= threshold:   # 闰: следующий блок повторяет 局 этого термина
+    tz = fixed_zone(tz_off)
+
+    def local_day(year, lon):
+        dt = term_utc(year, lon).astimezone(tz)
+        return _jdn(dt.year, dt.month, dt.day)
+
+    # После начального 冬至 дата термина нужна лишь для решения о 闰 и для ответа.
+    # Остальные блоки всегда продвигают 符头 ровно на 15 дней.
+    first_year = y - 6
+    F = shang_yuan_futou(local_day(first_year, 270))
+    for year in range(first_year, y + 2):
+        rows = CALENDAR_TERMS[-1:] if year == first_year else CALENDAR_TERMS
+        for row in rows:
+            lon, name = row[0], row[1]
             if F <= target < F + 15:
-                return name, chao, True
+                return name, local_day(year, lon) - F, False
+            if name in ('芒种', '大雪'):
+                chao = local_day(year, lon) - F
+                if chao >= threshold:
+                    F += 15
+                    if F <= target < F + 15:
+                        return name, chao, True
             F += 15
-        i += 1
     raise ValueError("置闰: дата вне диапазона терминов")
 
 def earth_plate(ju, yang):
@@ -206,30 +167,26 @@ def apply_shift(default_palace, shift):
     return CIRCLE[(idx + shift) % 8]
 
 def build_chart(y, m, d, h, mi, tz_off):
-    target = datetime(y,m,d,h,mi,tzinfo=timezone(timedelta(hours=tz_off))).astimezone(timezone.utc)
-
     # Столпы дня и часа
     ds, db = day_pillar(y, m, d)
     hs, hb = hour_pillar(ds, h)
 
     # Солнечный термин и юань
-    term, term_start = current_solar_term(y, m, d, h, mi, tz_off)
-    if not term:
-        return None
+    target = wall_to_utc(datetime(y, m, d, h, mi), tz_off)
+    edges = solar_interval(target)
+    term = edges[0].name
     # Пограничные предупреждения (issue #34, приём из Numerologist_skills «边界提醒»): смена термина в пределах
     # суток — другой 局 (а на 夏至/冬至 ещё и 阴/阳遁); смена 时辰 в пределах 15 минут — другая доска целиком;
     # 符头-день меняет 元 — если рождение/вопрос около полуночи, 元 зависит от даты.
     warns = []
-    tz = timezone(timedelta(hours=tz_off))
-    for yr in (y - 1, y, y + 1):
-        for lon_, nm_ in ALL_TERMS:
-            tdt = jd_to_dt(find_term(yr, lon_)).astimezone(tz)
-            dh = (tdt - target.astimezone(tz)).total_seconds() / 3600
-            if abs(dh) <= 24:
-                warns.append({"kind": "term", "severity": "high" if abs(dh) <= 2 else "medium",
-                              "detail": f"{nm_} {'через' if dh > 0 else 'был'} {abs(dh):.1f} ч ({tdt:%Y-%m-%d %H:%M}) — с него другой 局"
-                                        + ("" if nm_ not in ('夏至', '冬至') else " и смена 阴/阳遁")})
-    mins_to_hour_edge = min((mi + 60 * ((h + 1) % 2)) % 120, 120 - (mi + 60 * ((h + 1) % 2)) % 120)
+    for edge in edges:
+        dh = (edge.utc - target).total_seconds() / 3600
+        if abs(dh) <= 24:
+            tdt = edge.utc.astimezone(fixed_zone(tz_off))
+            warns.append({"kind": "term", "severity": "high" if abs(dh) <= 2 else "medium",
+                          "detail": f"{edge.name} {'через' if dh > 0 else 'был'} {abs(dh):.1f} ч ({tdt:%Y-%m-%d %H:%M}) — с него другой 局"
+                                    + ("" if edge.name not in ('夏至', '冬至') else " и смена 阴/阳遁")})
+    mins_to_hour_edge = minutes_to_hour_boundary(h, mi)
     if mins_to_hour_edge <= 15:
         warns.append({"kind": "hour", "severity": "high" if mins_to_hour_edge <= 5 else "medium",
                       "detail": f"до смены 时辰 {mins_to_hour_edge} мин — соседний час даёт другую доску (旬首, 值符, 值使)"})
@@ -519,9 +476,9 @@ def main():
     tz_off = parse_offset(offsets[0]) if offsets else 8
     parts = [a for a in args if a not in offsets]
     if not parts:
-        moment = datetime.now(timezone(timedelta(hours=tz_off)))
+        moment = datetime.now(fixed_zone(tz_off))
     elif len(parts) == 2:
-        moment = datetime.combine(parse_date(parts[0]), parse_clock(parts[1]))
+        moment = parse_wall(*parts)
     else:
         raise cli_errors.InputError("ожидаются ГГГГ-ММ-ДД ЧЧ:ММ вместе или текущий момент без обоих аргументов")
     y, m, d, h, mi = moment.timetuple()[:5]

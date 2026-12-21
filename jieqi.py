@@ -11,12 +11,17 @@
     python3 jieqi.py 1990 jie       # только 12 Цзе (节) — границы месяцев Ба Цзы
     python3 jieqi.py 1990 2000      # диапазон лет
     python3 jieqi.py 1990 2000 jie  # Цзе за диапазон
-    python3 jieqi.py --month 1990-03-15  # какой месяц Ба Цзы для даты
+    python3 jieqi.py --month 1990-03-15  # какой месяц Ба Цзы для даты (полдень UTC+8)
+    python3 jieqi.py --chart 1990-03-15 14:30 М UTC+5.5
 """
 
 import sys
-import math
-from datetime import datetime, timedelta, timezone
+from bisect import bisect_right
+from datetime import datetime
+from functools import lru_cache
+from typing import NamedTuple
+import cli_errors
+from chart_input import format_offset, parse_clock, parse_date, parse_offset, wall_to_utc
 from ephemeris import sun_lon, julian_day, jd_to_datetime, find_solar_term  # λ☉ и календарная арифметика — ephemeris.py
 
 # ── Солнечные термины ──────────────────────────────────────────────────────
@@ -48,9 +53,9 @@ SOLAR_TERMS = [
     (300, "大寒", "Da Han",     "Большой Холод",       "气", None, None),
 ]
 
-# ── Расчёт долготы Солнца (Meeus, глава 25) ───────────────────────────────
-
-# julian_day / jd_to_datetime — из ephemeris.py (единственная копия, issue #11).
+# В таблице год Ба Цзы начинается с 立春, а в календарном году первым идёт 小寒.
+CALENDAR_TERMS = tuple(sorted(SOLAR_TERMS, key=lambda row: (row[0] - 285) % 360))
+_JIE = tuple(row for row in CALENDAR_TERMS if row[4] == "节")
 
 
 def sun_longitude(jd):
@@ -59,99 +64,76 @@ def sun_longitude(jd):
     return sun_lon(jd)
 
 
-# find_solar_term — из ephemeris.py (issue #11); здесь оставлен только реэкспорт имени для qimen.py.
+@lru_cache(maxsize=512)
+def term_utc(year, longitude):
+    """Момент термина по Swiss Ephemeris. В кеше только год и долгота Солнца, без данных карты."""
+    return jd_to_datetime(find_solar_term(year, longitude))
+
+
+class SolarTerm(NamedTuple):
+    utc: datetime
+    name: str
+    month: int | None
+    branch: str | None
+
+
+def _term_at(year, rows, index):
+    """Соседние индексы −1 и len(rows) относятся к предыдущему и следующему годам."""
+    shift, pos = divmod(index, len(rows))
+    lon, name, _, _, _, month, branch = rows[pos]
+    return SolarTerm(term_utc(year + shift, lon), name, month, branch)
+
+
+def solar_interval(target_utc, *, jie_only=False):
+    """Границы [начало, конец) для 12 节 Ба Цзы или всех 24 терминов Ци Мэнь."""
+    rows = _JIE if jie_only else CALENDAR_TERMS
+    year = target_utc.year
+    # Вычисляем только те моменты, которые нужны двоичному поиску.
+    stop = bisect_right(rows, target_utc, key=lambda row: term_utc(year, row[0]))
+    return _term_at(year, rows, stop - 1), _term_at(year, rows, stop)
+
+
+def bazi_month_bounds(bazi_year, month_num):
+    """Границы заданного месяца Ба Цзы для обратного поиска."""
+    if not 1 <= month_num <= 12:
+        raise ValueError("номер месяца Ба Цзы должен быть от 1 до 12")
+    # В _JIE[0] январский 小寒; 1 = 立春, 12 = 小寒 уже следующего года.
+    return _term_at(bazi_year, _JIE, month_num), _term_at(bazi_year, _JIE, month_num + 1)
 
 
 def get_solar_terms(year, jie_only=False):
     """Получить все солнечные термины за год.
 
     Возвращает список (datetime_utc, longitude, chinese, pinyin, russian, type, month_num, branch).
-    Год Ба Цзы: от 小寒 предыдущего года до 大寒 текущего + 立春...大寒.
-    Для простоты возвращает термины, попадающие в календарный год.
+    Порядок календарный, от 小寒 до 冬至. При каждом вызове возвращается новый список.
     """
-    results = []
-    for lon, zh, pinyin, ru, term_type, month_num, branch in SOLAR_TERMS:
-        if jie_only and term_type != "节":
-            continue
+    rows = _JIE if jie_only else CALENDAR_TERMS
+    return [(term_utc(year, row[0]), *row) for row in rows]
 
-        # 小寒 (285°) и 大寒 (300°) с долготой > 270 попадают в январь
-        # 立春 (315°) попадает в февраль
-        if lon >= 285:
-            # Эти термины: 小寒 ~6 янв, 大寒 ~20 янв, 立春 ~4 фев
-            # Для данного year они попадают в начало year
-            jd = find_solar_term(year, lon)
-        else:
-            jd = find_solar_term(year, lon)
 
-        dt = jd_to_datetime(jd)
+class SolarMonth(NamedTuple):
+    """Момент карты и его границы 节. Живёт только во время расчёта одной карты."""
+    target: datetime
+    start: SolarTerm
+    stop: SolarTerm
 
-        # Проверка что дата в нужном году (±1 от целевого)
-        if abs(dt.year - year) > 1:
-            continue
+    @property
+    def bazi_year(self):
+        # Из 12 границ лишь 小寒 (месяц 12) лежит в январе, до Личуня своего календарного года.
+        return self.start.utc.year - int(self.start.month == 12)
 
-        results.append((dt, lon, zh, pinyin, ru, term_type, month_num, branch))
+    def as_tuple(self):
+        return self.start.month, self.start.branch, self.bazi_year
 
-    # Сортировка по дате
-    results.sort(key=lambda x: x[0])
-    return results
+
+def solar_month(year, month, day, hour, minute, tz_offset):
+    target = wall_to_utc(datetime(year, month, day, hour, minute), tz_offset)
+    return SolarMonth(target, *solar_interval(target, jie_only=True))
 
 
 def get_bazi_month(year, month, day, hour=0, minute=0, tz_offset_hours=0):
-    """Определить месяц Ба Цзы для заданной даты.
-
-    Возвращает (month_number 1-12, branch_char, year_for_bazi).
-    month_number: 1=寅, 2=卯, ..., 12=丑
-    """
-    # Получить все Цзе термины за текущий и прошлый год
-    from datetime import timezone as tz
-    target = datetime(year, month, day, hour, minute, tzinfo=tz(timedelta(hours=tz_offset_hours)))
-    target_utc = target.astimezone(timezone.utc)
-
-    jie_terms = []
-    for y in [year - 1, year, year + 1]:
-        jie_terms.extend(get_solar_terms(y, jie_only=True))
-    jie_terms.sort(key=lambda x: x[0])
-
-    # Найти в какой интервал попадает дата
-    bazi_month = None
-    bazi_branch = None
-    bazi_year = year
-
-    for i in range(len(jie_terms) - 1):
-        dt_start = jie_terms[i][0]
-        dt_end = jie_terms[i + 1][0]
-        if dt_start <= target_utc < dt_end:
-            bazi_month = jie_terms[i][6]  # month_num
-            bazi_branch = jie_terms[i][7]  # branch
-            # Если месяц >= 11 (子, 丑) и мы в начале календарного года,
-            # год Ба Цзы = предыдущий
-            if bazi_month is not None and bazi_month >= 11 and month <= 2:
-                bazi_year = year - 1
-            # Если до 立春, год Ба Цзы = предыдущий
-            # 立春 = month 1
-            if bazi_month is not None:
-                # Ли Чунь — начало 1-го месяца (寅)
-                # Если текущий месяц Ба Цзы < 1 (т.е. 11 или 12),
-                # а календарный год = year, значит год Ба Цзы = year - 1
-                pass
-            break
-
-    # Определяем год Ба Цзы: до Ли Чунь = предыдущий год
-    lichun = None
-    for t in jie_terms:
-        if t[2] == "立春" and t[0].year == year:
-            lichun = t[0]
-            break
-    if lichun is None:
-        for t in jie_terms:
-            if t[2] == "立春" and t[0].year == year + 1:
-                lichun = t[0]
-                break
-
-    if lichun and target_utc < lichun:
-        bazi_year = year - 1
-
-    return bazi_month, bazi_branch, bazi_year
+    """Номер месяца Ба Цзы (1=寅, …, 12=丑), ветвь и год Ба Цзы."""
+    return solar_month(year, month, day, hour, minute, tz_offset_hours).as_tuple()
 
 
 # ── Небесные Стволы и Земные Ветви ────────────────────────────────────────
@@ -165,50 +147,65 @@ ELEMENTS = ["Дерево", "Дерево", "Огонь", "Огонь", "Зем�
 POLARITIES = ["Ян", "Инь", "Ян", "Инь", "Ян", "Инь", "Ян", "Инь", "Ян", "Инь"]
 
 
+def year_indices(by):
+    return (by + 6) % 10, (by + 8) % 12
+
+
 def year_pillar(bazi_year):
-    stem_idx = (bazi_year + 6) % 10
-    branch_idx = (bazi_year + 8) % 12
+    stem_idx, branch_idx = year_indices(bazi_year)
     return STEMS[stem_idx], BRANCHES[branch_idx], stem_idx, branch_idx
+
+
+def month_indices(ys, mn):
+    """五虎遁: ствол первого месяца по стволу года, затем по одному шагу за месяц."""
+    base = (2, 4, 6, 8, 0)[ys % 5]
+    return (base + mn - 1) % 10, (mn + 1) % 12
 
 
 def month_pillar(year_stem_idx, month_num):
     """month_num: 1=寅月 ... 12=丑月"""
-    five_tigers = [2, 4, 6, 8, 0]  # 0-indexed stem for month 1
-    base = five_tigers[year_stem_idx % 5]
-    month_stem_idx = (base + month_num - 1) % 10
-    month_branch_idx = (month_num + 1) % 12  # 寅=2(idx), 卯=3, ..., 丑=1
+    month_stem_idx, month_branch_idx = month_indices(year_stem_idx, month_num)
     return STEMS[month_stem_idx], BRANCHES[month_branch_idx], month_stem_idx, month_branch_idx
 
 
+def day_number(y, m, d):
+    """Целый JDN для календарной даты."""
+    return int(julian_day(y, m, d, 12) + 0.5)
+
+
+def day_indices(y, m, d):
+    jdn = day_number(y, m, d)
+    return (jdn + 9) % 10, (jdn + 1) % 12
+
+
 def day_pillar(year, month, day):
-    jd = julian_day(year, month, day, 12)  # полдень
-    jdn = int(jd + 0.5)
-    stem_idx = (jdn + 9) % 10
-    branch_idx = (jdn + 1) % 12
+    stem_idx, branch_idx = day_indices(year, month, day)
     return STEMS[stem_idx], BRANCHES[branch_idx], stem_idx, branch_idx
 
 
+def hour_indices(ds, h):
+    """五鼠遁: для 23:xx вызывающая школа выбирает ствол дня ds."""
+    branch = ((h + 1) // 2) % 12
+    return (2 * ds + branch) % 10, branch
+
+
+def minutes_to_hour_boundary(hour, minute):
+    """Расстояние до ближайшей границы 时辰: 01:00, 03:00, …, 23:00."""
+    elapsed = (hour * 60 + minute - 60) % 120
+    return min(elapsed, 120 - elapsed)
+
+
 def hour_pillar(day_stem_idx, hour, minute=0):
-    """Определить столп часа."""
-    # Определить ветвь часа
-    h = hour
-    if h == 23:
-        branch_idx = 0  # 子
-    else:
-        branch_idx = ((h + 1) // 2) % 12
-
-    # Ствол часа (五鼠遁)
-    five_rats = [0, 2, 4, 6, 8]  # 0-indexed stem for 子 hour
-    base = five_rats[day_stem_idx % 5]
-    stem_idx = (base + branch_idx) % 10
-
+    """Столп часа по стволу текущего дня, в том числе в 23:xx."""
+    stem_idx, branch_idx = hour_indices(day_stem_idx, hour)
     return STEMS[stem_idx], BRANCHES[branch_idx], stem_idx, branch_idx
 
 
 def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
     """Полный расчёт карты Ба Цзы."""
     term_hour = 12 if hour is None else hour
-    bazi_month, bazi_branch, bazi_year = get_bazi_month(year, month, day, term_hour, minute, tz_offset)
+    period = solar_month(year, month, day, term_hour, minute, tz_offset)
+    bazi_month, bazi_branch, bazi_year = period.as_tuple()
 
     yr = year_pillar(bazi_year)
     mo = month_pillar(yr[2], bazi_month) if bazi_month else (None, None, None, None)
@@ -218,7 +215,7 @@ def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
     print(f"\n{'='*60}")
     print(f"  Дата: {year}-{month:02d}-{day:02d}", end="")
     if hour is not None:
-        print(f" {hour:02d}:{minute:02d} (UTC+{tz_offset})", end="")
+        print(f" {hour:02d}:{minute:02d} (UTC{format_offset(tz_offset)})", end="")
     if gender:
         print(f"  Пол: {gender}", end="")
     print(f"\n  Год Ба Цзы: {bazi_year}  Месяц Ба Цзы: {bazi_month} ({bazi_branch})")
@@ -249,10 +246,7 @@ def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
 
     # Столпы Удачи
     if gender and bazi_month and mo[2] is not None:
-        luck_pillars = calc_luck_pillars(
-            year, month, day, term_hour, minute, tz_offset,
-            gender, yr[2], mo[2], mo[3], bazi_month
-        )
+        luck_pillars = luck_for_month(period, gender, yr[2], mo[2], mo[3])
         if luck_pillars:
             start_age, direction, pillars = luck_pillars
             dir_str = "прямое (顺)" if direction == 1 else "обратное (逆)"
@@ -271,44 +265,22 @@ def full_chart(year, month, day, hour=None, minute=0, gender=None, tz_offset=8):
 def calc_luck_pillars(year, month, day, hour, minute, tz_offset,
                       gender, year_stem_idx, month_stem_idx, month_branch_idx, bazi_month):
     """Рассчитать Столпы Удачи (大运)."""
-    from datetime import timezone as tz
+    period = solar_month(year, month, day, hour, minute, tz_offset)
+    return luck_for_month(period, gender, year_stem_idx, month_stem_idx, month_branch_idx)
 
+
+def luck_for_month(period, gender, year_stem_idx, month_stem_idx, month_branch_idx):
     # Направление: Ян-муж / Инь-жен = прямое, Инь-муж / Ян-жен = обратное
     is_yang_year = (year_stem_idx % 2 == 0)  # 0-indexed: 0=甲(ян), 1=乙(инь)
     is_male = gender in ("мужской", "М", "м", "M", "m", "male")
-    forward = (is_yang_year and is_male) or (not is_yang_year and not is_male)
+    forward = is_yang_year == is_male
     direction = 1 if forward else -1
 
-    # Получить Цзе термины
-    target = datetime(year, month, day, hour, minute,
-                      tzinfo=tz(timedelta(hours=tz_offset)))
-    target_utc = target.astimezone(timezone.utc)
-
-    jie_terms = []
-    for y in [year - 1, year, year + 1]:
-        jie_terms.extend(get_solar_terms(y, jie_only=True))
-    jie_terms.sort(key=lambda x: x[0])
-
-    # Найти ближайший Цзе в нужном направлении
-    target_jie = None
-    if forward:
-        # Следующий Цзе после рождения
-        for t in jie_terms:
-            if t[0] > target_utc:
-                target_jie = t[0]
-                break
-    else:
-        # Предыдущий Цзе до рождения
-        for t in reversed(jie_terms):
-            if t[0] <= target_utc:
-                target_jie = t[0]
-                break
-
-    if target_jie is None:
-        return None
+    # Ровно в момент 节 обратный отсчёт даёт 0, прямой идёт до следующего 节.
+    target_jie = period.stop.utc if forward else period.start.utc
 
     # Подсчёт дней
-    diff = abs((target_jie - target_utc).total_seconds()) / 86400.0
+    diff = abs((target_jie - period.target).total_seconds()) / 86400.0
     start_age = diff / 3.0  # 3 дня = 1 год
 
     # Столпы Удачи: от месячного столпа в нужном направлении
@@ -334,7 +306,6 @@ def print_terms(year, jie_only=False):
     print(f"  {'Дата UTC':20} {'Долг.':>6}  {'中文':5}  {'Pinyin':14} {'Русский':28} {'Тип':3}")
     print(f"{'─'*75}")
     for dt, lon, zh, pinyin, ru, ttype, mnum, branch in terms:
-        # Фильтруем по целевому году
         date_str = dt.strftime("%Y-%m-%d %H:%M:%S")
         month_info = f"  → М{mnum} {branch}" if mnum else ""
         print(f"  {date_str:20} {lon:6.1f}°  {zh:5}  {pinyin:14} {ru:28} {ttype:3}{month_info}")
@@ -348,53 +319,41 @@ def main():
         print(__doc__)
         return
 
-    if args[0] == "--month":
-        # Определить месяц Ба Цзы для даты
+    if args[0] in ("--month", "--chart"):
+        chart = args[0] == "--chart"
         if len(args) < 2:
-            print("Использование: python3 jieqi.py --month YYYY-MM-DD [HH:MM] [UTC+N]")
-            return
-        parts = args[1].split("-")
-        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+            raise cli_errors.InputError(f"{args[0]}: нужна дата ГГГГ-ММ-ДД")
+        day = parse_date(args[1], allow_unpadded=True)
+        if not 2 <= day.year <= 3001:
+            raise cli_errors.InputError("год вне диапазона солнечных терминов: 2…3001")
+        y, m, d = day.year, day.month, day.day
         hour, minute = None, 0
-        tz_off = 8  # по умолчанию UTC+8 (Пекин)
-        if len(args) > 2 and ":" in args[2]:
-            hp = args[2].split(":")
-            hour, minute = int(hp[0]), int(hp[1])
-        if len(args) > 3 and args[-1].startswith("UTC"):
-            tz_off = int(args[-1].replace("UTC", "").replace("+", ""))
-        elif len(args) > 2 and args[-1].startswith("UTC"):
-            tz_off = int(args[-1].replace("UTC", "").replace("+", ""))
+        gender, tz_off = None, None
+        for arg in args[2:]:
+            if arg.upper().startswith("UTC") and tz_off is None:
+                tz_off = parse_offset(arg)
+            elif ":" in arg and hour is None:
+                clock = parse_clock(arg, allow_unpadded=True)
+                hour, minute = clock.hour, clock.minute
+            elif chart and gender is None and arg in ("М", "м", "M", "m", "male", "мужской"):
+                gender = "мужской"
+            elif chart and gender is None and arg in ("Ж", "ж", "F", "f", "female", "женский"):
+                gender = "женский"
+            else:
+                raise cli_errors.InputError(f"{args[0]}: лишний или неверный аргумент «{arg}»")
+        if tz_off is None:
+            tz_off = 8  # Пекин
+        if chart:
+            full_chart(y, m, d, hour, minute, gender, tz_off)
+            return
 
         bm, bb, by = get_bazi_month(y, m, d, 12 if hour is None else hour, minute, tz_off)
         print(f"\nДата: {y}-{m:02d}-{d:02d}", end="")
         if hour is not None:
             print(f" {hour:02d}:{minute:02d}", end="")
-        print(f" (UTC+{tz_off})")
+        print(f" (UTC{format_offset(tz_off)})")
         print(f"Год Ба Цзы: {by}")
         print(f"Месяц Ба Цзы: {bm} (ветвь: {bb})")
-        return
-
-    if args[0] == "--chart":
-        # Полный расчёт карты
-        if len(args) < 2:
-            print("Использование: python3 jieqi.py --chart YYYY-MM-DD [HH:MM] [М/Ж] [UTC+N]")
-            return
-        parts = args[1].split("-")
-        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
-        hour, minute = None, 0
-        gender = None
-        tz_off = 8
-        for a in args[2:]:
-            if ":" in a:
-                hp = a.split(":")
-                hour, minute = int(hp[0]), int(hp[1])
-            elif a in ("М", "м", "M", "m", "male", "мужской"):
-                gender = "мужской"
-            elif a in ("Ж", "ж", "F", "f", "female", "женский"):
-                gender = "женский"
-            elif a.startswith("UTC"):
-                tz_off = int(a.replace("UTC", "").replace("+", ""))
-        full_chart(y, m, d, hour, minute, gender, tz_off)
         return
 
     # Парсинг аргументов для вывода терминов
@@ -411,4 +370,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    cli_errors.run(main)

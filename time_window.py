@@ -7,14 +7,15 @@ time_window.py ГГГГ-ММ-ДД ЧЧ:ММ ШИРОТА ДОЛГОТА ОФФС
 time_window.py --test
 """
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from functools import lru_cache
 
 import bazi  # ephemeris внутри обеспечивает общий бутстрап под .venv
 import cli_errors
+import ephem_core as ec
 import hd
 import jyotish
-from chart_input import checked_offset, coordinates, parse_clock, parse_date, parse_offset
+from chart_input import checked_offset, coordinates, parse_offset, parse_wall, wall_to_utc
 from json_contract import emit
 from timezones import true_solar_datetime
 
@@ -47,23 +48,13 @@ def _solar(wall, lon, offset):
                                lon, offset * 15)
 
 
-def _charts(wall, lat, lon, offset):
-    utc = wall.replace(tzinfo=timezone(timedelta(hours=offset))).astimezone(timezone.utc)
-    return hd.build_chart(utc), jyotish.build_chart(utc, lat, lon, as_of=utc)
-
-
-def _values(wall, lat, lon, offset):
-    """Только готовые движки; полную аналитику Ба Цзы для двух столпов не строим."""
-    h, j = _charts(wall, lat, lon, offset)
+def _bazi_values(wall, lon, offset):
     y, m, d, hour, _minute, _correction, _shift = _solar(wall, lon, offset)
     ds, db = bazi.day_pillar(y, m, d)
     hs, hb = bazi.hour_pillar(ds, hour)
     return {
-        "type": h["type"], "authority": h["authority"], "profile": h["profile"],
-        "lagna": j["lagna"]["rashi"],
-        "moon_nakshatra": j["moon_nakshatra"]["nakshatra"],
-        "hour_pillar": bazi.pillar_json("hour", hs, hb)["name"],
-        "day_pillar": bazi.pillar_json("day", ds, db)["name"],
+        "hour_pillar": bazi.STEMS[hs] + bazi.BRANCHES[hb],
+        "day_pillar": bazi.STEMS[ds] + bazi.BRANCHES[db],
     }
 
 
@@ -122,13 +113,25 @@ def _validate(wall, lat, lon, offset, span):
 
 def build_window(wall, lat, lon, offset, span=120):
     _validate(wall, lat, lon, offset, span)
+    utc = wall_to_utc(wall, offset)  # смещение фиксировано для всего окна
+
+    # Кеши живут в пределах одного окна. При уточнении границы считаем только
+    # нужную систему, а для одновременных переходов используем один результат.
+    @lru_cache(maxsize=None)
+    def jd(shift):
+        return ec.jd_ut(utc + timedelta(minutes=shift))
 
     @lru_cache(maxsize=None)
-    def at(shift):
-        return _values(wall + timedelta(minutes=shift), lat, lon, offset)
+    def at(system, shift):
+        if system == "hd":
+            return hd.window_values(jd(shift), hd.DEFAULT_NODE)
+        if system == "jyotish":
+            return jyotish.window_values(jd(shift), lat, lon)
+        if system == "bazi":
+            return _bazi_values(wall + timedelta(minutes=shift), lon, offset)
+        raise ValueError(f"неизвестная система: {system}")
 
-    base = at(0)
-    items = [dict(system=s, key=k, label_ru=label, value=base[k], earlier=None, later=None)
+    items = [dict(system=s, key=k, label_ru=label, value=at(s, 0)[k], earlier=None, later=None)
              for s, k, label, _plain in ITEMS]
     grid = list(range(5, span + 1, 5))
     if grid[-1] != span:
@@ -136,24 +139,22 @@ def build_window(wall, lat, lon, offset, span=120):
     for side, sign in (("earlier", -1), ("later", 1)):
         previous = 0
         for step in grid:
-            values = at(sign * step)
             for item in items:
-                key = item["key"]
-                if item[side] is not None or values[key] == base[key]:
+                system, key = item["system"], item["key"]
+                if item[side] is not None or at(system, sign * step)[key] == item["value"]:
                     continue
                 lo, hi = previous, step
                 while hi - lo > 1:
                     mid = (lo + hi) // 2
-                    if at(sign * mid)[key] == base[key]:
+                    if at(system, sign * mid)[key] == item["value"]:
                         lo = mid
                     else:
                         hi = mid
                 moment = wall + timedelta(minutes=sign * hi)
-                item[side] = {"minutes": hi, "value": at(sign * hi)[key],
+                item[side] = {"minutes": hi, "value": at(system, sign * hi)[key],
                               "wall_time": moment.strftime("%H:%M"), "date": moment.date().isoformat()}
             previous = step
     stable = _window(wall, items, span)
-    h, j = _charts(wall, lat, lon, offset)
     return {
         "input": {"date": wall.date().isoformat(), "time": wall.strftime("%H:%M"),
                   "latitude": lat, "longitude": lon, "utc_offset": offset, "span_minutes": span},
@@ -163,7 +164,7 @@ def build_window(wall, lat, lon, offset, span=120):
         "summary_ru": _summary(wall, stable, span),
         "precision_minutes": 1,
         "honesty_note": HONESTY_NOTE,
-        "conventions": {"hd": h["node_convention"], "jyotish": j["conventions"],
+        "conventions": {"hd": hd.DEFAULT_NODE, "jyotish": jyotish.CONVENTIONS,
                         "bazi": bazi.conventions_now()},
     }
 
@@ -182,7 +183,7 @@ def parse_args(args):
         if len(args) != 5:
             raise cli_errors.InputError(__doc__.splitlines()[2])
         date, time, lat, lon, offset = args
-        wall = datetime.combine(parse_date(date), parse_clock(time))
+        wall = parse_wall(date, time)
         lat, lon = float(lat), float(lon)
         offset = parse_offset(offset)
     except (ValueError, IndexError, OverflowError) as exc:
@@ -205,7 +206,9 @@ def _test():
     @lru_cache(maxsize=None)
     def direct(shift):
         moment = wall + timedelta(minutes=shift)
-        h, j = _charts(moment, lat, lon, offset)
+        utc = wall_to_utc(moment, offset)
+        h = hd.build_chart(utc)
+        j = jyotish.build_chart(utc, lat, lon, as_of=utc)
         solar = _solar(moment, lon, offset)
         b = bazi.build_chart_data(*solar[:5], tz_off=offset, as_of=wall.date(), wall=moment.timetuple()[:5])
         return {"type": h["type"], "authority": h["authority"], "profile": h["profile"],

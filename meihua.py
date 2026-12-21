@@ -21,7 +21,7 @@ meihua.py — калькулятор Мэй Хуа И Шу (梅花易数, Нум
 import sys
 
 import cli_errors
-from chart_input import parse_clock, parse_date
+from chart_input import parse_wall
 from json_contract import emit
 
 # триграммы 先天: номер → (中文, черты снизу вверх (1 = ян), стихия, символ, рус.)
@@ -370,8 +370,8 @@ def main():
             del args[j:j + 4]
         if len(args) != 3 or args[0] != "--time":
             raise cli_errors.InputError("ожидается --time ГГГГ-ММ-ДД ЧЧ:ММ")
-        day, clock = parse_date(args[1]), parse_clock(args[2])
-        r = cast_time(day.year, day.month, day.day, clock.hour, clock.minute, lunar=lunar, minutes_mode=minutes)
+        wall = parse_wall(args[1], args[2])
+        r = cast_time(*wall.timetuple()[:5], lunar=lunar, minutes_mode=minutes)
     else:
         print("нужно --numbers N1 N2 [N3] или --time ГГГГ-ММ-ДД ЧЧ:ММ [--lunar Г М Д] [--minutes]", file=sys.stderr); return 2
     if json_mode:

@@ -18,21 +18,20 @@
     python3 bazi.py --test                   # запуск тестов
     python3 bazi.py --help                   # эта справка
 """
-import sys, math, json, os
+import sys, json
 import cli_errors
+import jieqi
+from jieqi import (ANIMALS, BRANCHES, STEMS, day_indices as day_pillar,
+                   month_indices as month_pillar, year_indices as year_pillar)
 from json_contract import emit
-from chart_input import parse_clock, parse_date, parse_offset
-from datetime import datetime, time, timedelta, timezone
+from chart_input import fixed_zone, format_offset, parse_clock, parse_date, parse_offset
+from datetime import datetime, time, timedelta
 from ephemeris import sun_lon, julian_day, jd_to_datetime as jd_to_dt, find_solar_term as find_term  # λ☉ — только Swiss Ephemeris
 
 # ═══════════════════════════════════════════════════════════════════════════
 # СПРАВОЧНЫЕ ДАННЫЕ
 # ═══════════════════════════════════════════════════════════════════════════
 
-STEMS = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
-BRANCHES = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"]
-ANIMALS = ["Крыса","Бык","Тигр","Кролик","Дракон","Змея",
-           "Лошадь","Коза","Обезьяна","Петух","Собака","Свинья"]
 ELEMENTS_RU = ["Дерево","Огонь","Земля","Металл","Вода"]
 STEM_ELEMENT = [0,0,1,1,2,2,3,3,4,4]  # 0=Wood..4=Water
 STEM_POLARITY = [1,0,1,0,1,0,1,0,1,0] # 1=Yang, 0=Yin
@@ -97,21 +96,20 @@ def tiaohou_gods(dm_idx, month_bi):
         return None
     return TIAOHOU.get(dm_idx, {}).get(month_bi)
 
-def analyze_gods(dm, mb, pillars):
-    """Единый источник 用神/忌神/调候 — заменяет 3 копии логики (bazi JSON, bazi текст, app.py).
+def analyze_gods(dm, mb, pillars, *, balance=None):
+    """Общий расчёт 用神/忌神/调候 для JSON и текста. Можно передать готовый баланс этой карты.
     Чинит самопротиворечие: СРЕДНИЙ ХД больше не сваливается со СЛАБЫМ — разрешается
     по собственному порогу поддержки движка (>50% → к ослаблению) и помечается borderline
     (пограничная сила, выбор 用神 трактуем). Возвращает dict или None."""
     if mb is None:
         return None
-    score, label = dm_strength(dm, mb, pillars)
+    if balance is None:
+        balance = element_balance(pillars)
+    score, label, support = _strength_and_support(dm, mb, pillars, balance)
     dm_el = STEM_ELEMENT[dm]
-    resource = next(e for e in range(5) if PRODUCES[e] == dm_el)
+    resource = PRODUCES.index(dm_el)
     strengthen = [dm_el, resource]                  # 比劫 + 印
     weaken = [PRODUCES[dm_el], CONTROLS[dm_el]]      # 食伤 (слив) + 财 (богатство)
-    bal = element_balance(pillars)
-    total = sum(bal.values()) or 1.0
-    support = (bal[dm_el] + bal[resource]) / total
     borderline = False
     if label == "СИЛЬНЫЙ":
         yongshen, jishen, basis = weaken, strengthen, "по силе: ослабить (сильный ХД)"
@@ -163,13 +161,15 @@ HUAGAI = {0:4, 1:7, 2:10, 3:1}
 
 # Тройная гармония: ветвь → группа (0=申子辰Water, 1=亥卯未Wood, 2=寅午戌Fire, 3=巳酉丑Metal)
 def san_he_group(branch_idx):
-    groups = {8:0, 0:0, 4:0,  11:1, 3:1, 7:1,  2:2, 6:2, 10:2,  5:3, 9:3, 1:3}
-    return groups.get(branch_idx, 0)
+    return TRIAD_BY_BRANCH.get(branch_idx, 0)
 
 # 六冲 (Six Clashes)
 CLASHES = {0:6,6:0, 1:7,7:1, 2:8,8:2, 3:9,9:3, 4:10,10:4, 5:11,11:5}
 # 三合 (полные тройные группы) и их стихия: 申子辰=Вода, 亥卯未=Дерево, 寅午戌=Огонь, 巳酉丑=Металл
-TRIADS = {0: {8, 0, 4}, 1: {11, 3, 7}, 2: {2, 6, 10}, 3: {5, 9, 1}}
+# Порядок в строках CLI 0.3.1. Обход set даёт разные подписи из исходника и из .pyc.
+TRIAD_ORDER = ((8, 0, 4), (3, 11, 7), (2, 10, 6), (9, 5, 1))
+TRIADS = {g: set(row) for g, row in enumerate(TRIAD_ORDER)}
+TRIAD_BY_BRANCH = {branch: g for g, row in TRIADS.items() for branch in row}
 TRIAD_ELEMENT = {0: 4, 1: 0, 2: 1, 3: 3}
 
 # 红鸾 by year branch
@@ -177,48 +177,22 @@ HONGLUAN = [3,2,1,0,11,10,9,8,7,6,5,4]
 TIANXI_STAR = [9,8,7,6,5,4,3,2,1,0,11,10]
 
 # ═══════════════════════════════════════════════════════════════════════════
-# СОЛНЕЧНЫЕ ТЕРМИНЫ (Meeus)
+# СОЛНЕЧНЫЕ ТЕРМИНЫ (Swiss Ephemeris)
 # ═══════════════════════════════════════════════════════════════════════════
 
-SOLAR_TERMS_DATA = [
-    (315,1,"寅"),(345,2,"卯"),(15,3,"辰"),(45,4,"巳"),(75,5,"午"),
-    (105,6,"未"),(135,7,"申"),(165,8,"酉"),(195,9,"戌"),(225,10,"亥"),
-    (255,11,"子"),(285,12,"丑"),
-]
-
-# julian_day / jd_to_dt / find_term — из ephemeris.py (единственная копия, issue #11); sun_lon — Swiss Ephemeris.
+# Сохраняем короткий формат и порядок от 立春 для jieqi_oracle.py.
+SOLAR_TERMS_DATA = [(lon, mn, branch) for lon, _, _, _, kind, mn, branch in jieqi.SOLAR_TERMS if kind == "节"]
 
 def get_jie_terms(year):
-    results = []
-    for lon, mnum, branch in SOLAR_TERMS_DATA:
-        jd = find_term(year, lon)
-        results.append((jd_to_dt(jd), mnum, branch))
-    results.sort(key=lambda x: x[0])
-    return results
+    return [(dt, mn, branch) for dt, *_, mn, branch in jieqi.get_solar_terms(year, jie_only=True)]
 
 def get_bazi_month(year, month, day, hour=0, minute=0, tz_off=0):
-    from datetime import timezone as tz
-    target = datetime(year,month,day,hour,minute,tzinfo=tz(timedelta(hours=tz_off))).astimezone(timezone.utc)
-    jie = []
-    for y in [year-1, year, year+1]:
-        jie.extend(get_jie_terms(y))
-    jie.sort(key=lambda x: x[0])
-    bm, bb = None, None
-    for i in range(len(jie)-1):
-        if jie[i][0] <= target < jie[i+1][0]:
-            bm, bb = jie[i][1], jie[i][2]; break
-    # Год Ба Цзы
-    by = year
-    lichun = None
-    for t in jie:
-        if t[1] == 1 and t[0].year == year: lichun = t[0]; break
-    if lichun and target < lichun: by = year - 1
-    return bm, bb, by
+    return jieqi.get_bazi_month(year, month, day, hour, minute, tz_off)
 
 def forecast_year_boundary(year, tz_off):
     """Момент Личуня в UTC и первая дата, в полдень которой новый год уже начался."""
-    lichun = jd_to_dt(find_term(year, 315))
-    local = lichun + timedelta(hours=tz_off)
+    lichun = jieqi.term_utc(year, 315)
+    local = lichun.astimezone(fixed_zone(tz_off))
     first_day = local.date() + timedelta(days=int(local.time() > time(12)))
     return lichun, first_day
 
@@ -238,7 +212,7 @@ def resolve_forecast_year(as_of_d, tz_off=8):
         boundary["basis"] = f"дата до Личуня ({boundary['lichun_utc']} UTC) → год Ба Цзы ещё {y}"
     else:
         boundary["basis"] = f"дата после Личуня ({boundary['lichun_utc']} UTC) → год Ба Цзы {y}"
-    if as_of_d == (lichun + timedelta(hours=tz_off)).date():
+    if as_of_d == lichun.astimezone(fixed_zone(tz_off)).date():
         boundary["basis"] += ("; это САМ ДЕНЬ Личуня — год сменяется в течение дня "
                               "(сравнение по полудню пояса рождения)")
     return y, boundary
@@ -258,23 +232,25 @@ def boundary_warnings(year, month, day, hour, minute, tz_off, *, wall=None):
     """Флаги чувствительности столпов к погрешности времени/даты рождения.
     Окна эвристические (отражают типичную неточность записи времени), не астрономические.
     Возвращает список {pillar, severity, detail}."""
+    civil = _term_clock(year, month, day, hour, minute, wall)
+    return _boundary_warnings(hour, minute, jieqi.solar_month(*civil, tz_off))
+
+
+def _boundary_warnings(hour, minute, period):
     warns = []
-    hh, mi = (hour, minute) if hour is not None else (12, 0)
 
     # ── 时辰: границы 2-часовой ветви на нечётных часах (+ 23:00) ──
     if hour is not None:
-        tmin = hh * 60 + mi
-        bounds = [23 * 60] + [h * 60 for h in range(1, 23, 2)]  # 23:00,01:00,...,21:00
-        best = min(min((tmin - b) % 1440, (b - tmin) % 1440) for b in bounds)
+        best = jieqi.minutes_to_hour_boundary(hour, minute)
         if best <= 15:
             warns.append({"pillar": "hour", "severity": "high" if best <= 5 else "medium",
                           "detail": f"{best} мин до границы 时辰 — часовой столп (ствол+ветвь) сменится при сдвиге времени"})
-        if hh == 23:
+        if hour == 23:
             warns.append({"pillar": "day", "severity": "medium",
                           "detail": "夜子时 (23:00–23:59): здесь день остаётся текущим, ствол часа — от следующего дня "
                                     "(conventions.late_zi_*); школа «смена суток в 23:00» даст столп ДНЯ следующих суток — "
                                     "покажи обе версии, меняется сам Хозяин Дня"})
-        elif hh == 0:
+        elif hour == 0:
             warns.append({"pillar": "day", "severity": "medium",
                           "detail": "早子时 (00:00–00:59): столп дня — текущие сутки у обеих школ; ветвь часа 子"})
     else:
@@ -282,46 +258,23 @@ def boundary_warnings(year, month, day, hour, minute, tz_off, *, wall=None):
                       "detail": "Время не указано — часовой столп пропущен; проверки месяца/года по полудню"})
 
     # ── 节气 (граница месяца) и 立春 (граница года) ──
-    civil = _term_clock(year, month, day, hour, minute, wall)
-    target = datetime(*civil, tzinfo=timezone(timedelta(hours=tz_off))).astimezone(timezone.utc)
-    jie = []
-    for yy in (civil[0] - 1, civil[0], civil[0] + 1):
-        jie.extend(get_jie_terms(yy))
-    jie.sort(key=lambda x: x[0])
-
-    nearest = min(jie, key=lambda t: abs((target - t[0]).total_seconds()))
-    dh = abs((target - nearest[0]).total_seconds()) / 3600
+    nearest = min((period.start, period.stop), key=lambda term: abs(period.target - term.utc))
+    dh = abs((period.target - nearest.utc).total_seconds()) / 3600
     if dh <= 24:
         sev = "high" if (dh <= 6 or hour is None) else "medium"
         warns.append({"pillar": "month", "severity": sev,
-                      "detail": f"{dh:.1f} ч до смены 节气 ({nearest[2]}-месяц) — месячный столп чувствителен к дате/времени"})
+                      "detail": f"{dh:.1f} ч до смены 节气 ({nearest.branch}-месяц) — месячный столп чувствителен к дате/времени"})
 
-    lichun = next((t for t in jie if t[1] == 1 and
-                   abs((target - t[0]).total_seconds()) <= 5 * 86400), None)
-    if lichun:
-        dl = abs((target - lichun[0]).total_seconds()) / 3600
-        if dl <= 48:
-            sev = "high" if (dl <= 24 or hour is None) else "medium"
-            warns.append({"pillar": "year", "severity": sev,
-                          "detail": f"{dl:.1f} ч до 立春 — годовой столп и весь сдвиг 大运 могут смениться. Уточни точную дату/время."})
+    # Между соседними 节 около месяца: в пределах 48 часов Личунь всегда ближайший.
+    if nearest.month == 1 and dh <= 48:
+        sev = "high" if (dh <= 24 or hour is None) else "medium"
+        warns.append({"pillar": "year", "severity": sev,
+                      "detail": f"{dh:.1f} ч до 立春 — годовой столп и весь сдвиг 大运 могут смениться. Уточни точную дату/время."})
     return warns
 
 # ═══════════════════════════════════════════════════════════════════════════
 # РАСЧЁТ СТОЛПОВ
 # ═══════════════════════════════════════════════════════════════════════════
-
-def year_pillar(by):
-    return (by+6)%10, (by+8)%12
-
-def month_pillar(ys, mn):
-    base = [2,4,6,8,0]
-    ms = (base[ys%5] + mn - 1) % 10
-    mb = (mn + 1) % 12
-    return ms, mb
-
-def day_pillar(y, m, d):
-    jdn = int(julian_day(y,m,d,12) + 0.5)
-    return (jdn+9)%10, (jdn+1)%12
 
 # ── Конвенции (issue #16/#18): объявлены в JSON (`conventions`), чтобы чтение могло их назвать ──
 # 夜子时 (23:00–23:59): столп ДНЯ остаётся текущим (школа «смена суток в полночь»), а ствол 子-часа
@@ -365,15 +318,20 @@ def hour_pillar(ds, h, late_zi=None):
     """Столп часа. ds — индекс ствола ДНЯ (того, что в столпе дня). Для 23:xx ствол 子-часа
     по умолчанию берётся от следующего дня (см. CONVENTIONS['late_zi_hour_stem'])."""
     late_zi = late_zi or LATE_ZI_HOUR_STEM
-    if h == 23:
-        bi = 0
-        if late_zi == "next_day":
-            ds = (ds + 1) % 10
-    else:
-        bi = ((h+1)//2)%12
-    base = [0,2,4,6,8]
-    si = (base[ds%5] + bi) % 10
-    return si, bi
+    if h == 23 and late_zi == "next_day":
+        ds = (ds + 1) % 10
+    return jieqi.hour_indices(ds, h)
+
+
+def _chart_pillars(year, month, day, hour, minute, tz_off, wall):
+    """Год и месяц — по настенным часам; день и час — по дате после солнечной поправки."""
+    civil = _term_clock(year, month, day, hour, minute, wall)
+    period = jieqi.solar_month(*civil, tz_off)
+    yr = year_pillar(period.bazi_year)
+    mo = month_pillar(yr[0], period.start.month)
+    dy = day_pillar(year, month, day)
+    hr = hour_pillar(dy[0], hour) if hour is not None else (None, None)
+    return civil, period, [hr, dy, mo, yr]
 
 # ═══════════════════════════════════════════════════════════════════════════
 # АНАЛИТИКА
@@ -427,13 +385,17 @@ def _god_weights(dm, pillars):
 
 def dm_strength(dm_idx, month_bi, pillars):
     """Оценка силы Хозяина Дня. Возвращает (score, label)."""
+    score, label, _ = _strength_and_support(dm_idx, month_bi, pillars, element_balance(pillars))
+    return score, label
+
+
+def _strength_and_support(dm_idx, month_bi, pillars, balance):
     dm_el = STEM_ELEMENT[dm_idx]
     score = 0
     # Фактор 1: Сезон (~40%)
     mb_el = BRANCH_ELEMENT[month_bi]
     if mb_el == dm_el: score += 40
     elif PRODUCES[mb_el] == dm_el: score += 25
-    elif dm_el == PRODUCES[dm_el] and mb_el == dm_el: score += 20
     elif CONTROLS[mb_el] == dm_el: score -= 20
     # Скрытые стволы месяца
     for h in HIDDEN_STEMS[month_bi]:
@@ -451,21 +413,18 @@ def dm_strength(dm_idx, month_bi, pillars):
             if el == dm_el: score += 10
             elif PRODUCES[el] == dm_el: score += 7
     # Фактор 4: Баланс
-    bal = element_balance(pillars)
-    support = bal[dm_el] + bal.get([e for e in range(5) if PRODUCES[e]==dm_el][0], 0)
-    total = sum(bal.values())
-    if total > 0 and support/total > 0.5: score += 10
-    elif total > 0 and support/total < 0.3: score -= 10
+    total = sum(balance.values())
+    support = (balance[dm_el] + balance[PRODUCES.index(dm_el)]) / total if total else 0.0
+    if total > 0 and support > 0.5: score += 10
+    elif total > 0 and support < 0.3: score -= 10
 
-    if score >= 40: return score, "СИЛЬНЫЙ"
-    elif score <= 0: return score, "СЛАБЫЙ"
-    else: return score, "СРЕДНИЙ"
+    label = "СИЛЬНЫЙ" if score >= 40 else "СЛАБЫЙ" if score <= 0 else "СРЕДНИЙ"
+    return score, label, support
 
 def kong_wang(day_si, day_bi):
     """Пустота (空亡). Возвращает список из 2 индексов пустых ветвей."""
     # Позиция дня в цикле 60
-    k = 6*(day_si+1) - 5*(day_bi+1)
-    s = k if k > 0 else k + 60
+    s = sexagenary_pos(day_si, day_bi)
     xun_start = ((s-1)//10)*10
     first_branch = xun_start % 12
     return [(first_branch+10)%12, (first_branch+11)%12]
@@ -546,7 +505,7 @@ def find_branch_interactions(nb, nlabel, others):
             out.append(f"害 {pair} {tag}")
     g = san_he_group(nb)                                                 # 三合: nb замыкает треугольник?
     if {nb} | {ob for ob, _ in others if ob in TRIADS[g]} == TRIADS[g]:
-        trio = "".join(BRANCHES[x] for x in TRIADS[g])
+        trio = "".join(BRANCHES[x] for x in TRIAD_ORDER[g])
         out.append(f"三合 {trio} → {ELEMENTS_RU[TRIAD_ELEMENT[g]]} ({nlabel} замыкает)")
     return out
 
@@ -555,37 +514,7 @@ def find_branch_interactions(nb, nlabel, others):
 # ═══════════════════════════════════════════════════════════════════════════
 
 def luck_pillars(year, month, day, hour, minute, tz_off, gender, ys, ms, mb, bm):
-    from datetime import timezone as tz
-    is_yang = (ys % 2 == 0)
-    is_male = gender in ("М","м","M","m","male","мужской")
-    forward = (is_yang and is_male) or (not is_yang and not is_male)
-    direction = 1 if forward else -1
-
-    target = datetime(year,month,day,hour,minute,
-                      tzinfo=tz(timedelta(hours=tz_off))).astimezone(timezone.utc)
-    jie = []
-    for y in [year-1, year, year+1]:
-        jie.extend(get_jie_terms(y))
-    jie.sort(key=lambda x: x[0])
-
-    target_jie = None
-    if forward:
-        for t in jie:
-            if t[0] > target: target_jie = t[0]; break
-    else:
-        for t in reversed(jie):
-            if t[0] <= target: target_jie = t[0]; break
-    if not target_jie: return None
-
-    diff = abs((target_jie - target).total_seconds()) / 86400.0
-    start_age = diff / 3.0
-    pillars = []
-    cs, cb = ms, mb
-    for i in range(10):
-        cs = (cs + direction) % 10
-        cb = (cb + direction) % 12
-        pillars.append((start_age + i*10, cs, cb))
-    return start_age, direction, pillars
+    return jieqi.calc_luck_pillars(year, month, day, hour, minute, tz_off, gender, ys, ms, mb, bm)
 
 # ═══════════════════════════════════════════════════════════════════════════
 # ВЫВОД
@@ -651,15 +580,10 @@ def pillar_json(label, si, bi, dm=None):
 
 def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None, *, wall=None):
     """День и час — по входной (для города солнечной) дате; wall — часы до поправки."""
-    civil = _term_clock(year, month, day, hour, minute, wall)
-    bm, bb, by = get_bazi_month(*civil, tz_off)
-    ys, yb = year_pillar(by)
-    ms, mb = month_pillar(ys, bm) if bm else (None, None)
-    ds, db = day_pillar(year, month, day)
-    hs, hb = hour_pillar(ds, hour) if hour is not None else (None, None)
-
+    civil, period, pillars = _chart_pillars(year, month, day, hour, minute, tz_off, wall)
+    bm, bb, by = period.as_tuple()
+    (hs, hb), (ds, db), (ms, mb), (ys, yb) = pillars
     dm = ds
-    pillars = [(hs, hb), (ds, db), (ms, mb), (ys, yb)]
     all_branches = [b for _, b in pillars if b is not None]
 
     bal = element_balance(pillars)
@@ -680,7 +604,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
     jishen = []
     tiaohou_field = None
     ys_basis, ys_borderline, ys_alt = None, False, None
-    ana = analyze_gods(dm, mb, pillars)
+    ana = analyze_gods(dm, mb, pillars, balance=bal)
     if ana:
         strength = {"score": ana["score"], "label": ana["label"],
                     "support_share": round(ana["support"], 3), "borderline": ana["borderline"]}
@@ -709,7 +633,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     luck = None
     if gender and bm and ms is not None:
-        lp = luck_pillars(*civil, tz_off, gender, ys, ms, mb, bm)
+        lp = jieqi.luck_for_month(period, gender, ys, ms, mb)
         if lp:
             start_age, direction, plist = lp
             luck = {
@@ -731,7 +655,8 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     from datetime import date
     # --as-of: детерминированный пересчёт (дифф персиста); год РЕЗОЛВИТСЯ Личунем, не 1 января (2026-07-18)
-    cur_year, year_boundary = resolve_forecast_year(as_of or date.today(), tz_off)
+    as_of_date = as_of or date.today()
+    cur_year, year_boundary = resolve_forecast_year(as_of_date, tz_off)
     cur_ys, cur_yb = year_pillar(cur_year)
 
     # ── динамика: 流年 (текущий год) и текущий 大运 (столп удачи) против натальных ветвей ──
@@ -741,8 +666,8 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
     # До 2026-11-09 сравнивался целый возраст (год − год) с полуинтервалом [age_start, age_start+9]:
     # целый возраст 17, 27, 37… не попадал ни в один столп, и раз в десять лет «текущий период» выходил
     # без столпа удачи (luck: null). С issue #8 age_end = age_start + 10 — честная исключающая граница.
-    as_of_date = as_of or date.today()
-    cur_age_exact = (as_of_date - date(*civil[:3])).days / 365.2425
+    birth_date = date(*civil[:3])
+    cur_age_exact = (as_of_date - birth_date).days / 365.2425
     cur_luck = (next((pp for pp in luck["pillars"]
                       if pp["age_start"] <= cur_age_exact < pp["age_start"] + 10), None)
                 if luck else None)
@@ -771,7 +696,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         dynamic["year_vs_luck"] = find_branch_interactions(cur_yb, "流年", [(lb, "大运")])
 
     inp = {
-        "date": date(*civil[:3]).isoformat(),
+        "date": birth_date.isoformat(),
         "time": f"{hour:02d}:{minute:02d}" if hour is not None else None,
         "gender": gender,
         "utc_offset": tz_off,
@@ -779,7 +704,8 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
     if wall is not None:
         solar_date = date(year, month, day)
         inp.update(wall_time=f"{wall[3]:02d}:{wall[4]:02d}", solar_date=solar_date.isoformat(),
-                   solar_day_shift=(solar_date - date(*civil[:3])).days)
+                   solar_day_shift=(solar_date - birth_date).days)
+    day_sex = sexagenary_pos(ds, db)
     return {
         "input": inp,
         "conventions": conventions_now(),
@@ -795,8 +721,8 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         "day_master": stem_json(dm),
         "day_pillar": {
             "name": f"{STEMS[ds]}{BRANCHES[db]}",
-            "sexagenary_position": sexagenary_pos(ds, db),
-            "nayin": NAYIN[(sexagenary_pos(ds, db) - 1) // 2],
+            "sexagenary_position": day_sex,
+            "nayin": NAYIN[(day_sex - 1) // 2],
         },
         "strength": strength,
         "element_balance": balance,
@@ -812,7 +738,7 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
         # школа 格局 (子平真诠 по geju.md) — второй взгляд на 用神, не замена школе силы (issue #29)
         "geju": (__import__("geju").analyze(dm, pillars, yongshen, jishen, strength) if mb is not None else None),
         "tiaohou": tiaohou_field,
-        "boundary_warnings": boundary_warnings(year, month, day, hour, minute, tz_off, wall=civil),
+        "boundary_warnings": _boundary_warnings(hour, minute, period),
         "kong_wang": [branch_json(kw[0]), branch_json(kw[1])],
         "kong_wang_active": active_kw,
         "interactions": find_interactions([hb, db, mb, yb]),
@@ -837,16 +763,10 @@ def build_chart_data(year, month, day, hour=None, minute=0, gender=None, tz_off=
     }
 
 def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=8, as_of=None, *, wall=None):
-    civil = _term_clock(year, month, day, hour, minute, wall)
-    bm, bb, by = get_bazi_month(*civil, tz_off)
-    ys, yb = year_pillar(by)
-    ms, mb = month_pillar(ys, bm) if bm else (None, None)
-    ds, db = day_pillar(year, month, day)
-    hs, hb = hour_pillar(ds, hour) if hour is not None else (None, None)
-
+    civil, period, pillars = _chart_pillars(year, month, day, hour, minute, tz_off, wall)
+    bm, bb, by = period.as_tuple()
+    (hs, hb), (ds, db), (ms, mb), (ys, yb) = pillars
     dm = ds  # Хозяин Дня
-    pillars = [(hs,hb),(ds,db),(ms,mb),(ys,yb)]
-    all_stems = [s for s,_ in pillars if s is not None]
     all_branches = [b for _,b in pillars if b is not None]
 
     # ── Заголовок ──
@@ -854,7 +774,7 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
     print(f"  КАРТА БА ЦЗЫ (八字)")
     print(f"  Дата: {civil[0]}-{civil[1]:02d}-{civil[2]:02d}", end="")
     if hour is not None: print(f" {civil[3]:02d}:{civil[4]:02d}", end="")
-    print(f" (UTC{tz_off:+g})", end="")
+    print(f" (UTC{format_offset(tz_off)})", end="")
     if gender: print(f"  Пол: {gender}", end="")
     if wall is not None:
         print(f"\n  Истинное солнечное время: {year}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}", end="")
@@ -862,7 +782,7 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
     print(f"{'═'*68}")
 
     # ── Граничные предупреждения (чувствительность к точности ввода) ──
-    bw = boundary_warnings(year, month, day, hour, minute, tz_off, wall=civil)
+    bw = _boundary_warnings(hour, minute, period)
     if bw:
         print(f"\n  ⚠ ЧУВСТВИТЕЛЬНОСТЬ К ТОЧНОСТИ ВВОДА:")
         for w in bw:
@@ -925,12 +845,12 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
     print(f"  Столп дня: {STEMS[ds]}{BRANCHES[db]} (#{day_sex}) — На Инь: {NAYIN[ny_idx]}")
 
     # ── Сила ХД ──
-    if mb is not None:
-        sc, lbl = dm_strength(dm, mb, pillars)
-        print(f"\n  Сила ХД: {lbl} (очки: {sc})")
+    bal = element_balance(pillars)
+    ana = analyze_gods(dm, mb, pillars, balance=bal)
+    if ana:
+        print(f"\n  Сила ХД: {ana['label']} (очки: {ana['score']})")
 
     # ── Баланс стихий ──
-    bal = element_balance(pillars)
     total = sum(bal.values())
     print(f"\n  Баланс стихий:")
     for i in range(5):
@@ -951,7 +871,6 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
         print(f"    {TEN_GODS[tg_idx]} ({TEN_GODS_RU[tg_idx]}): {god_count[tg_idx]:.1f}")
 
     # ── 用神 / 忌神 / 调候 ──
-    ana = analyze_gods(dm, mb, pillars)
     if ana:
         yongshen, jishen = ana["yongshen"], ana["jishen"]
         print(f"\n  用神 旺衰 ({ana['basis']}): {', '.join(ELEMENTS_RU[e] for e in yongshen)}")
@@ -997,7 +916,7 @@ def print_full_chart(year, month, day, hour=None, minute=0, gender=None, tz_off=
 
     # ── Столпы Удачи ──
     if gender and bm and ms is not None:
-        lp = luck_pillars(*civil, tz_off, gender, ys, ms, mb, bm)
+        lp = jieqi.luck_for_month(period, gender, ys, ms, mb)
         if lp:
             sa, d, plist = lp
             dstr = "прямое ↑" if d == 1 else "обратное ↓"
@@ -1146,15 +1065,19 @@ def run_tests():
 
     # Солнечная поправка через полночь (2026-11-09): Пермь (−88 мин) 01:00 → солнечные сутки накануне; день 丙寅 (1990-03-02),
     # ствол 子-часа от следующего дня 丁 → 庚子. Проверяем через CLI --city, как считает скилл.
-    import subprocess as _sp
-    r = _sp.run([sys.executable, os.path.abspath(__file__), "1990-03-03", "01:00", "М", "--city", "Пермь", "--json"], capture_output=True, text=True)
+    # Тот же разбор аргументов и сериализация без запуска ещё одного Python.
+    # Отдельный процесс и код возврата CLI проверяет test_bazi.py.
+    from contextlib import redirect_stdout
+    from io import StringIO
     try:
-        dj = json.loads(r.stdout)
+        with redirect_stdout(StringIO()) as out:
+            main(["1990-03-03", "01:00", "М", "--city", "Пермь", "--json"])
+        dj = json.loads(out.getvalue())
         ok16 = (dj["pillars"]["day"]["name"] == "丙寅" and dj["pillars"]["hour"]["name"] == "庚子"
                 and dj["input"]["date"] == "1990-03-03" and dj["input"]["solar_date"] == "1990-03-02" and dj["input"]["solar_day_shift"] == -1)
         got = f"день {dj['pillars']['day']['name']}, час {dj['pillars']['hour']['name']}, date {dj['input']['date']}, solar_date {dj['input'].get('solar_date')}"
-    except Exception as e:  # noqa: BLE001
-        ok16, got = False, f"ошибка: {e} / {r.stderr[-200:]}"
+    except (Exception, SystemExit) as e:
+        ok16, got = False, f"ошибка: {e}"
     print(f"  {'✓' if ok16 else '✗'} солнечная полночь: Пермь 1990-03-03 01:00 → {got} (ожидалось 丙寅 / 庚子, solar_date 1990-03-02)")
     if ok16: passed += 1
     dj2 = build_chart_data(1990, 3, 2, 23, 33, "мужской", 5)
@@ -1170,8 +1093,15 @@ def run_tests():
 # CLI
 # ═══════════════════════════════════════════════════════════════════════════
 
-def main():
-    args = sys.argv[1:]
+GENDERS = {
+    **dict.fromkeys(("М", "м", "M", "m", "male", "мужской"), "мужской"),
+    **dict.fromkeys(("Ж", "ж", "F", "f", "female", "женский"), "женский"),
+}
+
+
+def main(args=None):
+    if args is None:
+        args = sys.argv[1:]
     if not args:
         print(__doc__, file=sys.stderr)  # usage → stderr: пустой вызов не должен давать «чистый» stdout при exit 0
         sys.exit(2)
@@ -1242,10 +1172,10 @@ def main():
                 sys.exit(2)
             LATE_ZI_HOUR_STEM = args[i + 1]
             i += 1
-        elif a in ("М","м","M","m","male","мужской","Ж","ж","F","f","female","женский"):
+        elif a in GENDERS:
             if gender is not None:
                 raise cli_errors.InputError("пол указан дважды")
-            gender = "мужской" if a in ("М","м","M","m","male","мужской") else "женский"
+            gender = GENDERS[a]
         else:
             from timezones import CITIES, CITY_ALIASES
             if city or (a not in CITIES and a not in CITY_ALIASES):
@@ -1261,6 +1191,13 @@ def main():
               "истинное солнечное время) или UTC+N/UTC-N явно. Без пояса не считаем.", file=sys.stderr)
         sys.exit(2)
 
+    data = chart_at_place(y, m, d, hour, minute, gender, tz_off, city=city, as_of=as_of, text=not json_mode)
+    if json_mode:
+        emit("bazi", data)
+
+
+def chart_at_place(y, m, d, hour, minute, gender, tz_off, *, city, as_of=None, text=False):
+    """Из настенной даты и времени — карта с оговорками места или текстовый вывод CLI."""
     tz_note, wall, solar_shift = None, None, 0
     if city:
         try:
@@ -1275,13 +1212,13 @@ def main():
                 # у рождённых 00:xx–01:xx западнее меридиана пояса и 23:xx восточнее)
                 y, m, d, hour, minute, _, solar_shift = true_solar_datetime(*wall, lon, tz_off * 15)
         except KeyError as exc:
-            # Громкий отказ по общему контракту cli_errors: stderr (гейт errs.log) + код 2 + JSON-конверт при --json
+            # Отказ по общему контракту cli_errors: stderr + код 2 + JSON-конверт при --json
             raise cli_errors.InputError(f"город «{city}» не найден в базе городов — задай пояс явно (UTC+N) "
                                         f"или добавь город в timezones.CITIES ({exc.args[0] if exc.args else exc})")
         except (ValueError, OverflowError) as exc:
             raise cli_errors.InputError(f"не удалось определить пояс и солнечное время для «{city}»: {exc}")
 
-    if json_mode:
+    if not text:
         data = build_chart_data(y, m, d, hour, minute, gender, tz_off, as_of=as_of, wall=wall)
         if city:
             # персист ВХОДА как его назвал пользователь (фикс «солнечной ловушки» 2026-07-18):
@@ -1297,11 +1234,11 @@ def main():
                                           + (f"; солнечная поправка перенесла момент через полночь: столп дня — от {data['input']['solar_date']} "
                                              f"(сдвиг {solar_shift:+d} сут), школа «день по настенной дате» дала бы другого Хозяина Дня" if solar_shift else ""))
             data["input"]["tz_note"] = tz_note   # оговорка пояса (⚠ — обязательная оговорка чтения)
-        emit("bazi", data)
+        return data
     else:
         print_full_chart(y, m, d, hour, minute, gender, tz_off, as_of=as_of, wall=wall)
         if tz_note:
-            print(f"  Город: {city}; пояс UTC{tz_off:+g}. {tz_note}")
+            print(f"  Город: {city}; пояс UTC{format_offset(tz_off)}. {tz_note}")
         if solar_shift:
             wall_date = datetime(*wall).date().isoformat()
             print(f"  ⚠ Солнечная поправка перенесла рождение через полночь: столп дня — от {y:04d}-{m:02d}-{d:02d} "

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Общий разбор дат, часов и поясов калькуляторов. Ошибки ввода — до вызова движка."""
+"""Общий разбор дат, часов и смещений UTC. Исторический пояс города определяет timezones."""
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -9,22 +9,31 @@ from json_contract import SchemaError, check_header
 
 
 @parser
-def parse_date(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+def parse_date(value, *, allow_unpadded=False):
+    """Григорианская дата. Старые команды также принимали год, месяц и день без ведущих нулей."""
+    pattern = r"[0-9]{1,4}-[0-9]{1,2}-[0-9]{1,2}" if allow_unpadded else r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
         raise InputError("нужна дата ГГГГ-ММ-ДД")
-    return date.fromisoformat(value)
+    return date(*map(int, value.split("-")))
 
 
 @parser
-def parse_clock(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+def parse_clock(value, *, allow_unpadded=False):
+    pattern = r"[0-9]{1,2}:[0-9]{1,2}" if allow_unpadded else r"[0-9]{2}:[0-9]{2}"
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
         raise InputError("нужно время ЧЧ:ММ")
-    return time.fromisoformat(value)
+    # time.fromisoformat("24:00") на Python 3.14 может вернуть 00:00 без смены даты.
+    return time(*map(int, value.split(":")))
+
+
+def parse_wall(day, clock):
+    """Настенная минута без часового пояса. Обе части обязательны."""
+    return datetime.combine(parse_date(day), parse_clock(clock))
 
 
 def parse_offset(value):
     # «+-5» встречается в старых командах с подстановкой +$OFFSET.
-    raw = value.upper().removeprefix("UTC").replace("−", "-")
+    raw = value.upper().removeprefix("UTC").replace("−", "-") if isinstance(value, str) else ""
     if raw.startswith("+-"):
         raw = raw[1:]
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", raw):
@@ -43,6 +52,18 @@ def format_offset(off):
     return format(Decimal(str(checked_offset(off))), "+f")
 
 
+def fixed_zone(offset):
+    """Фиксированный пояс по уже выбранному смещению в часах, включая дробные."""
+    return timezone(timedelta(hours=offset))
+
+
+def wall_to_utc(wall, offset):
+    """Перевод настенных часов в UTC с сохранением перехода через полночь."""
+    if wall.tzinfo is not None:
+        raise ValueError("у настенного времени не должно быть своего часового пояса")
+    return wall.replace(tzinfo=fixed_zone(offset)).astimezone(timezone.utc)
+
+
 def coordinates(lat, lon):
     if type(lat) not in (int, float) or not -90 < lat < 90:
         raise InputError("широта должна быть строго между −90 и 90")
@@ -58,10 +79,20 @@ def birth_utc(day, clock, args):
     if len(offsets) != 1:
         raise InputError("нужно одно смещение UTC и, при необходимости, --json")
     off = parse_offset(offsets[0])
-    local = datetime.combine(parse_date(day), parse_clock(clock), timezone(timedelta(hours=off)))
-    if not 2 <= local.year <= 3001:
+    wall = parse_wall(day, clock)
+    if not 2 <= wall.year <= 3001:
         raise InputError("год рождения вне диапазона эфемерид: 2…3001")
-    return local.astimezone(timezone.utc), off
+    return wall_to_utc(wall, off), off
+
+
+def birth_with_meta(day, clock, args):
+    """Для движка — момент UTC, для input.birth_local — исходная дата и минута."""
+    utc, off = birth_utc(day, clock, args)
+    return utc, birth_meta(day, clock, off)
+
+
+def birth_meta(day, clock, off):
+    return {"birth_local": f"{day} {clock} UTC{format_offset(off)}"}
 
 
 def match_birth(bazi, **cards):
@@ -80,7 +111,7 @@ def match_birth(bazi, **cards):
     if "wall_time" not in bi and not bi.get("city") and "solar_date" not in bi:
         clock = bi.get("time")
     try:
-        wall = datetime.combine(parse_date(bi.get("date")), parse_clock(clock))
+        wall = parse_wall(bi.get("date"), clock)
     except (ValueError, InputError) as exc:
         raise InputError("bazi: нужны настенные дата и время (wall_time для города)") from exc
     offset = checked_offset(bi.get("utc_offset"))

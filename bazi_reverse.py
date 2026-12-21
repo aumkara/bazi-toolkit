@@ -15,11 +15,12 @@
     python3 bazi_reverse.py --test
 """
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import cli_errors
-from bazi import STEMS, BRANCHES, year_pillar, month_pillar, day_pillar, hour_pillar, get_jie_terms
-from chart_input import checked_offset, parse_offset
+from bazi import STEMS, BRANCHES, year_pillar, month_pillar, day_pillar, hour_pillar, sexagenary_pos
+from jieqi import bazi_month_bounds
+from chart_input import checked_offset, fixed_zone, format_offset, parse_offset
 from json_contract import emit
 
 
@@ -47,52 +48,49 @@ def find_dates(yp, mp, dp, hp=None, y_from=1900, y_to=2100, tz_off=8):
         want = STEMS[month_pillar(ys, mn)[0]] + BRANCHES[mb]
         return [], f"столп месяца {mp} не следует из года {yp} (五虎遁 даёт {want})"
     if hs_hb:
-        hs, hb = hs_hb
+        _, hb = hs_hb
         probe = [h for h in range(24) if ((h + 1) // 2) % 12 == hb]
-        if not any(hour_pillar(ds, h) == (hs, hb) for h in probe):
+        matching_hours = [h for h in probe if hour_pillar(ds, h) == hs_hb]
+        if not matching_hours:
             opts = sorted({STEMS[hour_pillar(ds, h)[0]] + BRANCHES[hb] for h in probe})
             return [], f"столп часа {hp} не следует из дня {dp} (五鼠遁 даёт {'/'.join(opts)})"
-    tz = timezone(timedelta(hours=tz_off))
+    # В цикле из 60 пар у ствола и ветви одинаковая чётность.
+    if ys % 2 != yb % 2 or ds % 2 != db % 2:
+        return [], None
+    year_shift = (sexagenary_pos(ys, yb) - sexagenary_pos(*year_pillar(y_from))) % 60
+    day_pos = sexagenary_pos(ds, db)
+    tz = fixed_zone(tz_off)
     out = []
-    for by in range(y_from, y_to + 1):
-        if year_pillar(by) != (ys, yb):
-            continue
-        jie = sorted([t for y in (by, by + 1) for t in get_jie_terms(y)], key=lambda t: t[0])
-        lichun = [t[0] for t in jie if t[1] == 1 and t[0].astimezone(tz).year == by]
-        if not lichun:
-            continue
-        start_i = next(i for i, t in enumerate(jie) if t[0] == lichun[0])
-        idx = next(i for i in range(start_i, len(jie)) if jie[i][1] == mn)
-        m_start, m_end = jie[idx][0].astimezone(tz), jie[idx + 1][0].astimezone(tz)
+    for by in range(y_from + year_shift, y_to + 1, 60):
+        start, end = bazi_month_bounds(by, mn)
+        m_start, m_end = start.utc.astimezone(tz), end.utc.astimezone(tz)
         # При шаге 1 минута [начало, конец) превращается в [ceil(начало), ceil(конец)).
         first, stop = _ceil_minute(m_start), _ceil_minute(m_end)
-        d = first.date()
-        while datetime(d.year, d.month, d.day, tzinfo=tz) < stop:
-            if day_pillar(d.year, d.month, d.day) == (ds, db):
-                day0 = datetime(d.year, d.month, d.day, tzinfo=tz); day1 = day0 + timedelta(days=1)
-                note = None
-                if first > day0:
-                    note = f"节 {jie[idx][2]}-месяца наступает в {m_start:%H:%M:%S} — до этого столп месяца предыдущий"
-                elif stop < day1:
-                    note = f"следующий 节 наступает в {m_end:%H:%M:%S} — с этого момента столп месяца следующий"
-                if hs_hb is None:
-                    out.append({"date": d.isoformat(), "hours": None, "note": note})
-                else:
-                    ranges = []
-                    for h in probe:
-                        if hour_pillar(ds, h) != hs_hb:
-                            continue
-                        lo = max(first, day0 + timedelta(hours=h))
-                        hi = min(stop, day0 + timedelta(hours=h + 1))
-                        if lo >= hi:
-                            continue
-                        if ranges and ranges[-1][1] == lo:
-                            lo = ranges.pop()[0]
-                        ranges.append((lo, hi))
-                    if ranges:
-                        hrs = ", ".join(f"{lo:%H:%M}–{hi - timedelta(minutes=1):%H:%M}" for lo, hi in ranges)
-                        out.append({"date": d.isoformat(), "hours": hrs, "note": note})
-            d += timedelta(days=1)
+        # Солнечный месяц короче 60 дней: внутри может быть только одно совпадение.
+        first_pos = sexagenary_pos(*day_pillar(first.year, first.month, first.day))
+        day0 = first.replace(hour=0, minute=0) + timedelta(days=(day_pos - first_pos) % 60)
+        if day0 >= stop:
+            continue
+        note = None
+        if first > day0:
+            note = f"节 {start.branch}-месяца наступает в {m_start:%H:%M:%S} — до этого столп месяца предыдущий"
+        elif stop < day0 + timedelta(days=1):
+            note = f"следующий 节 наступает в {m_end:%H:%M:%S} — с этого момента столп месяца следующий"
+        hrs = None
+        if hs_hb:
+            ranges = []
+            for h in matching_hours:
+                lo = max(first, day0 + timedelta(hours=h))
+                hi = min(stop, day0 + timedelta(hours=h + 1))
+                if lo >= hi:
+                    continue
+                if ranges and ranges[-1][1] == lo:
+                    lo = ranges.pop()[0]
+                ranges.append((lo, hi))
+            if not ranges:
+                continue
+            hrs = ", ".join(f"{lo:%H:%M}–{hi - timedelta(minutes=1):%H:%M}" for lo, hi in ranges)
+        out.append({"date": day0.date().isoformat(), "hours": hrs, "note": note})
     return out, None
 
 
@@ -149,7 +147,7 @@ def main():
             "conventions": {"late_zi": "23:xx — ствол часа от следующего дня (bazi.py)", "month_boundary": "точный момент 节"},
         })
     else:
-        print(f"\n  {' '.join(pillars)}  ({y_from}–{y_to}, UTC{tz_off:+g})")
+        print(f"\n  {' '.join(pillars)}  ({y_from}–{y_to}, UTC{format_offset(tz_off)})")
         if why: print(f"  нет совпадений: {why}")
         for x in res:
             print(f"  {x['date']}  {x['hours'] or ''}  {('— ' + x['note']) if x['note'] else ''}")

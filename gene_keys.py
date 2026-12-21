@@ -28,7 +28,7 @@ gene_keys.py — Генные Ключи (Ричард Радд). Тонкий �
 """
 import sys
 from datetime import datetime, timezone
-from chart_input import birth_utc, format_offset
+from chart_input import birth_with_meta
 import ephem_core as ec
 import hd
 
@@ -47,6 +47,8 @@ SPHERES = [
     ("Pearl", "Жемчужина (процветание)", "jupiter", "personality", "Жемчужина"),
 ]
 PRIME_GIFTS = {"Life's Work", "Evolution", "Radiance", "Purpose"}
+_BODIES = {side: tuple(body for _, _, body, source, _ in SPHERES if source == side)
+           for side in ("personality", "design")}
 
 # Спектр: ворота → (Shadow, Gift, Siddhi). Канонические англ. ярлыки.
 SPECTRUM = {
@@ -132,9 +134,7 @@ def programming_partner(gate):
 
 
 def build_profile(birth_dt_utc, meta=None):
-    jd_p = ec.jd_ut(birth_dt_utc)
-    jd_d = ec.design_jd(jd_p)
-    lon = {"personality": ec.longitudes(jd_p), "design": ec.longitudes(jd_d)}
+    _, lon = ec.design_longitudes(ec.jd_ut(birth_dt_utc), **_BODIES)
     spheres = []
     for key, ru, body, side, seq in SPHERES:
         d = lon[side][body]
@@ -237,8 +237,8 @@ def _cli():
         sys.exit(0 if _test() else 1)
     elif len(sys.argv) >= 4:
         from json_contract import emit
-        dt_utc, tz = birth_utc(sys.argv[1], sys.argv[2], sys.argv[3:])
-        prof = build_profile(dt_utc, {"birth_local": f"{sys.argv[1]} {sys.argv[2]} UTC{format_offset(tz)}"})
+        dt_utc, meta = birth_with_meta(sys.argv[1], sys.argv[2], sys.argv[3:])
+        prof = build_profile(dt_utc, meta)
         if "--json" in sys.argv:
             emit("gene_keys", prof)
         else:

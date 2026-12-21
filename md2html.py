@@ -45,7 +45,7 @@ def cells(line):
 
 def convert(md):
     lines = md.split("\n")
-    out, i, n = [], 0, len(md.split("\n"))
+    out, i = [], 0
     while i < len(lines):
         ln = lines[i]
         # fenced code; ```svg / ```html — пропускаем СОДЕРЖИМОЕ без экранирования
@@ -133,10 +133,13 @@ figure.ig { margin: .9em 0 .3em; text-align: center; break-inside: avoid; }   /*
 figure.ig svg { max-width: 100%; height: auto; }
 """
 
+def document(md, title=""):
+    """Один и тот же документ для HTML-команды и печати в Chrome."""
+    body = convert(normalize_symbols(md))
+    return (f'<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+            f"<title>{html.escape(title)}</title><style>{CSS}</style></head><body>{body}</body></html>")
+
+
 if __name__ == "__main__":
-    src = normalize_symbols(open(sys.argv[1], encoding="utf-8").read())
-    title = html.escape(sys.argv[2] if len(sys.argv) > 2 else "")
-    body = convert(src)
-    doc = (f'<!doctype html><html lang="ru"><head><meta charset="utf-8">'
-           f"<title>{title}</title><style>{CSS}</style></head><body>{body}</body></html>")
-    sys.stdout.write(doc)
+    with open(sys.argv[1], encoding="utf-8") as src:
+        sys.stdout.write(document(src.read(), sys.argv[2] if len(sys.argv) > 2 else ""))

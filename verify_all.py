@@ -60,27 +60,13 @@ def main():
              ("tibetan", tb._test),
              # timezones — внутри гейта, а не только в check_all.sh: правка CITIES/CITY_IANA —
              # единственная разрешённая скиллу правка кода, гейт не должен быть к ней слеп
-             ("timezones", tz._test)]
+             ("timezones", tz._test), ("bazi", bazi.run_tests)]
     results = []
     for name, fn in units:
         ok, err = _quiet(fn)
         results.append(ok)
         tag = "PASS" if ok else "FAIL"
         print(f"    [{tag}] {name}" + (f"  — {err}" if err else ""))
-    # bazi — собственный тест
-    bazi_ok = False
-    try:
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            bazi_ok = bazi.run_tests() if hasattr(bazi, "run_tests") else None
-        if bazi_ok is None:
-            import subprocess
-            r = subprocess.run([sys.executable, "bazi.py", "--test"], capture_output=True)
-            bazi_ok = (r.returncode == 0)
-    except Exception as e:  # noqa
-        bazi_ok = False
-    results.append(bazi_ok)
-    print(f"    [{'PASS' if bazi_ok else 'FAIL'}] bazi")
 
     # ── 2. кросс-система (слой 4) ──
     print("\n[2] КРОСС-СИСТЕМНЫЕ ТОЖДЕСТВА:")
@@ -135,6 +121,15 @@ def main():
     print(f"  {'✓ ВСЁ ЗЕЛЁНО — числам можно доверять' if all_ok else '✗ ЕСТЬ КРАСНОЕ — чинить до интерпретации'}")
     print("═" * 64)
     return 0 if all_ok else 1
+
+
+def require_pass():
+    """Перед расчётом профилей: сохранить stdout команды, диагностику показать при сбое."""
+    with contextlib.redirect_stdout(io.StringIO()) as checks:
+        status = main()
+    if status != 0:
+        print(checks.getvalue(), file=sys.stderr, end="")
+        raise RuntimeError("verify_all: проверка движков не пройдена")
 
 
 if __name__ == "__main__":

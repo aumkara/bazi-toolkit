@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Tim
-"""Инфографика для профилей — Tier-1 proof (Ба Цзы).
+"""Инфографика для профилей и совместимости.
 
 ПРИНЦИП: SVG строится КОДОМ из JSON калькулятора, агент его НЕ рисует руками.
 Числа = [факт] из bazi.json; график лишь отображает их, не пересчитывает.
@@ -9,16 +9,18 @@
 headless Chrome так же, как текст. Вставляется в .md внутри ```svg ... ``` —
 md2html.py пропускает такой блок без экранирования.
 
-Графики Ба Цзы (5): four_pillars (натальная карта), five_elements (баланс + 用神/忌神 overlay),
-strength_gauge (сила ХД), ten_gods (十神 по 5 ролям), luck_timeline (大运, лента десятилетий).
+Наборы для чтений и подписи заданы в PRODUCT_CHARTS.
 ВАЖНО: иероглифы в SVG НЕ рисуем — только в HTML-подписях рядом (см. примечание у _esc).
 
 CLI:
-  python3 infographics.py bazi.json            → печатает оба ```svg блока
+  python3 infographics.py bazi.json            → печатает 13 блоков ```svg
   python3 infographics.py bazi.json --demo-md   → готовый демо-.md (с подписями)
+  python3 infographics.py --profile JSON_ДИР ЧТЕНИЯ_ДИР → графики к трём чтениям Шага 4.5
   python3 infographics.py --test                → golden-самопроверка
 """
-import sys, json, math, re
+import sys, json, math, os, re
+from contextlib import ExitStack
+from functools import lru_cache
 from json_contract import check_header
 
 # Традиционные цвета 五行 (различимы и в ч/б: насыщенность/светлота разная)
@@ -40,7 +42,10 @@ _CJK_FONT = "'PingFang SC','Hiragino Sans GB','Songti SC',sans-serif"
 def _esc(t):
     """Escape текста для SVG. Иероглифов тут быть не должно — все китайские термины идут
     в HTML-подписи рядом с графиком (headless Chrome рендерит CJK в SVG нестабильно)."""
-    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    text = str(t)
+    if "&" not in text and "<" not in text and ">" not in text:
+        return text
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def five_elements_svg(d):
@@ -650,6 +655,34 @@ def _shape(sh, cx, cy, w, h, fill, stroke, sw, dash=""):
     return f'<polygon points="{pts}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{da}/>'
 
 
+@lru_cache(maxsize=128)
+def _channel_line(a, b, off, defined):
+    """Геометрия общая: в кеше только центры из BG_POS, номер параллельной линии и стиль."""
+    ax, ay = BG_POS[a][:2]; bx, by = BG_POS[b][:2]
+    dx, dy = bx - ax, by - ay
+    length = math.hypot(dx, dy) or 1
+    ox, oy = -dy / length * off * 6, dx / length * off * 6
+    col, wdt = ("#d9743f", 3) if defined else ("#e2e2e2", 1.2)
+    line = (f'<line x1="{ax+ox:.1f}" y1="{ay+oy:.1f}" x2="{bx+ox:.1f}" y2="{by+oy:.1f}" '
+            f'stroke="{col}" stroke-width="{wdt}"/>')
+    return line, (ax + bx) / 2 + ox, (ay + by) / 2 + oy
+
+
+@lru_cache(maxsize=32)
+def _center(name, on, flip):
+    cx, cy, sh, w, h = BG_POS[name]
+    if flip:  # центр «плавает» между конвенциями узлов
+        shape = _shape(sh, cx, cy, w, h, "#c2d0d8", "#d9743f", 2.4, dash="4 2")
+        txtc = "#7a4a1a"
+    else:
+        shape = _shape(sh, cx, cy, w, h, "#79a3b8" if on else "#ffffff",
+                       "#33525f" if on else "#bbbbbb", 2 if on else 1.3)
+        txtc = "#fff" if on else "#999"
+    ly = cy + 3 if sh != "tu" else cy + 9
+    return (shape, f'<text x="{cx:.0f}" y="{ly:.0f}" font-size="9" text-anchor="middle" fill="{txtc}" '
+                   f'font-weight="700">{_esc(BG_SHORT[name])}{"?" if flip else ""}</text>')
+
+
 def bodygraph_svg(d):
     """Бодиграф ДЧ: 9 центров (закрашены = определены) + определённые каналы + сводка справа."""
     defined = set(d.get("defined_centers", []))
@@ -661,41 +694,26 @@ def bodygraph_svg(d):
     p.append(f'<text x="16" y="24" font-size="16" font-weight="700" fill="#1a1a1a">Бодиграф</text>')
     p.append(f'<text x="16" y="42" font-size="10.5" fill="#666">закрашен — центр определён (стабилен) · белый — открыт (переменчив)</text>')
     # каналы за центрами: ВСЕ 36 (потенциальные — бледно, определённые — ярко); параллельные смещаем
-    chans, seen = [], {}
+    bright, seen = [], {}
     for ch in (d.get("all_channels") or d.get("defined_channels", [])):
         parts = ch.get("centers", "").split("↔")
         if len(parts) != 2 or parts[0] not in BG_POS or parts[1] not in BG_POS:
             continue
-        key = tuple(sorted(parts)); off = seen.get(key, 0); seen[key] = off + 1
-        chans.append((ch, parts, off))
-
-    def _chan_line(parts, off, col, wdt):
-        ax, ay = BG_POS[parts[0]][:2]; bx, by = BG_POS[parts[1]][:2]
-        dx, dy = bx - ax, by - ay; L = math.hypot(dx, dy) or 1
-        ox, oy = -dy / L * off * 6, dx / L * off * 6
-        ln = (f'<line x1="{ax+ox:.1f}" y1="{ay+oy:.1f}" x2="{bx+ox:.1f}" y2="{by+oy:.1f}" '
-              f'stroke="{col}" stroke-width="{wdt}"/>')
-        return ln, (ax + bx) / 2 + ox, (ay + by) / 2 + oy
-    for ch, parts, off in chans:                              # бледные потенциальные
-        if not ch.get("defined", True):
-            p.append(_chan_line(parts, off, "#e2e2e2", 1.2)[0])
-    for ch, parts, off in chans:                              # яркие определённые + метки ворот
-        if ch.get("defined", True):
-            ln, mx, my = _chan_line(parts, off, "#d9743f", 3)
-            p.append(ln)
-            p.append(f'<rect x="{mx-15:.1f}" y="{my-7:.1f}" width="30" height="13" rx="6" fill="#fff" stroke="#d9743f" stroke-width="0.8"/>')
-            p.append(f'<text x="{mx:.1f}" y="{my+3:.1f}" font-size="7.8" text-anchor="middle" fill="#a85a2a" font-weight="700">{_esc(ch.get("gates",""))}</text>')
-    # центры
-    for name, (cx, cy, sh, w, h) in BG_POS.items():
-        on = name in defined; fl = name in flip
-        if fl:                                            # центр «плавает» между конвенциями узлов
-            p.append(_shape(sh, cx, cy, w, h, "#c2d0d8", "#d9743f", 2.4, dash="4 2"))
-            txtc = "#7a4a1a"
+        a, b = parts
+        key = (a, b) if a <= b else (b, a)
+        off = seen.get(key, 0)
+        seen[key] = off + 1
+        active = bool(ch.get("defined", True))
+        line, mx, my = _channel_line(a, b, off, active)
+        if active:
+            bright.append(line)
+            bright.append(f'<rect x="{mx-15:.1f}" y="{my-7:.1f}" width="30" height="13" rx="6" fill="#fff" stroke="#d9743f" stroke-width="0.8"/>')
+            bright.append(f'<text x="{mx:.1f}" y="{my+3:.1f}" font-size="7.8" text-anchor="middle" fill="#a85a2a" font-weight="700">{_esc(ch.get("gates",""))}</text>')
         else:
-            p.append(_shape(sh, cx, cy, w, h, "#79a3b8" if on else "#ffffff", "#33525f" if on else "#bbbbbb", 2 if on else 1.3))
-            txtc = "#fff" if on else "#999"
-        ly = cy + 3 if sh != "tu" else cy + 9
-        p.append(f'<text x="{cx:.0f}" y="{ly:.0f}" font-size="9" text-anchor="middle" fill="{txtc}" font-weight="700">{_esc(BG_SHORT[name])}{"?" if fl else ""}</text>')
+            p.append(line)
+    p.extend(bright)  # все яркие линии с подписями идут поверх бледных, под центрами
+    for name in BG_POS:
+        p.extend(_center(name, name in defined, name in flip))
     # сводка справа
     px = 398
     cross = d.get("incarnation_cross", {})
@@ -1671,13 +1689,16 @@ PRODUCT_CHARTS = {
 }
 
 
+_SECTION_TITLE = "## Графики к чтению"
+
+
 def product_section(system, d):
     """Готовая markdown-секция Tier A/B графиков системы — для вставки в чтение профиля /profile3 (текст-первичный)."""
     charts = PRODUCT_CHARTS.get(system, [])
     if not charts:
         return ""
     cy = (d.get("current_year") or {}).get("year", "")
-    out = ["", "## Графики к чтению", ""]
+    out = ["", _SECTION_TITLE, ""]
     for fn_name, cap in charts:
         out.append(_block(globals()[fn_name](d)))
         out.append(f"*{cap.format(year=cy) if '{year}' in cap else cap}*")
@@ -1687,12 +1708,107 @@ def product_section(system, d):
     return "\n".join(out)
 
 
+def _read_card(path, system, *, allow_legacy=True):
+    with open(path, encoding="utf-8") as file:
+        card = json.load(file)
+    if system != "synthesis":  # у синтеза нет входной карты
+        check_header(card, system, allow_legacy=allow_legacy)
+    return card
+
+
+def _append_sections(sections, *, profile=False):
+    """Держать файлы открытыми в порядке 1→2→3 до конца проверки и записи всего комплекта."""
+    pending = []
+    status = 0
+    with ExitStack() as stack:
+        for target, section in sections:
+            label = target if profile else "--append-to"
+            try:
+                if profile and (os.path.islink(target) or os.stat(target).st_nlink > 1):
+                    raise ValueError("для чтения нужен отдельный файл без ссылок")
+                try:
+                    file = open(target, "r+", encoding="utf-8")
+                except PermissionError:
+                    # Уже готовое чтение можно проверить и без права записи.
+                    file = open(target, encoding="utf-8")
+                stack.enter_context(file)
+                if os.name == "posix":
+                    import fcntl
+                    fcntl.flock(file, fcntl.LOCK_EX)
+                existing = file.read()
+            except (OSError, ValueError) as exc:
+                print(f"ОШИБКА {label}: {exc}", file=sys.stderr)
+                status = 2
+                continue
+            if _SECTION_TITLE in existing:
+                if profile and (existing.count(_SECTION_TITLE) != 1 or not existing.rstrip().endswith(section)):
+                    print(f"ОШИБКА {target}: графики отличаются от текущей карты; проверь папки", file=sys.stderr)
+                    return 2
+                print(f"{target}: блок «{_SECTION_TITLE}» уже есть — не дублирую", file=sys.stderr)
+            elif section.strip():
+                pending.append((file, section, label))
+        for file, section, label in pending:
+            try:
+                file.seek(0, os.SEEK_END)
+                file.write(section + "\n")
+                file.flush()
+            except (OSError, ValueError) as exc:
+                print(f"ОШИБКА {label}: {exc}", file=sys.stderr)
+                status = 2
+    return status
+
+
+_PROFILE = {"bazi": "1_bazi.md", "jyotish": "2_jyotish.md", "hd": "3_human_design.md"}
+
+
+def append_profile(json_dir, out_dir):
+    """Шаг 4.5: проверить карты до записи. Ошибка одного файла не скрывает результаты остальных."""
+    from chart_input import match_birth
+    from cli_errors import InputError
+
+    cards = {}
+    status = 0
+    for name in _PROFILE:
+        path = os.path.join(json_dir, name + ".json")
+        try:
+            card = _read_card(path, name, allow_legacy=False)
+            if "error" in card or not isinstance(card.get("input"), dict):
+                raise ValueError("нужна карта с блоком input")
+            if name != "bazi" and not isinstance(card["input"].get("birth_local"), str):
+                raise ValueError("нужно поле input.birth_local")
+            cards[name] = card
+        except (OSError, ValueError) as exc:
+            print(f"ОШИБКА {name}.json: {exc}", file=sys.stderr)
+            status = 2
+    try:
+        if "bazi" in cards:
+            match_birth(**cards)
+        elif len(cards) == 2:
+            # У свежих карт Шага 2 одна и та же каноническая запись настенного времени с поясом.
+            if cards["jyotish"]["input"]["birth_local"] != cards["hd"]["input"]["birth_local"]:
+                raise InputError("jyotish и hd: разные дата, время или пояс")
+    except (InputError, ValueError) as exc:
+        print(f"ОШИБКА --profile: {exc}", file=sys.stderr)
+        return 2
+
+    sections = []
+    for name, card in cards.items():
+        target = os.path.join(out_dir, _PROFILE[name])
+        try:
+            sections.append((target, product_section(name, card)))
+        except Exception as exc:
+            print(f"ОШИБКА графиков {name}: {exc}", file=sys.stderr)
+            status = 1
+    write_status = _append_sections(sections, profile=True)
+    return status or write_status
+
+
 def _block(svg):
     return "```svg\n" + svg + "\n```"
 
 
 def demo_md(d):
-    """Демо-срез 1_bazi.md: 5 графиков в дуге, с подписями-выводами (как их пишет агент)."""
+    """Демо Ба Цзы: 13 графиков с пояснениями по переданной карте."""
     eb = d["element_balance"]
     dom = max(eb, key=lambda e: eb[e]["percent"]); weak = min(eb, key=lambda e: eb[e]["percent"])
     dm = d["day_master"]["element"]; st = d["strength"]
@@ -1704,7 +1820,7 @@ def demo_md(d):
     o = []
     o.append("# Ба Цзы — инфографика (демо)")
     o.append(f"Хозяин Дня — **{dm}** ({d['day_master']['name']}), сила **{st['label']}** ({st['score']}). "
-             "Ниже — натальная карта и пять разрезов простым языком.\n")
+             "Ниже — натальная карта и пояснения к графикам.\n")
 
     o.append("## Твоя карта: Четыре Столпа (四柱)")
     o.append(_block(four_pillars_svg(d)))
@@ -1744,7 +1860,7 @@ def demo_md(d):
     o.append("## Из чего ты состоишь — и что с этим делать: пять стихий (五行)")
     o.append(_block(five_elements_svg(d)))
     cap = f"**{dom}** доминирует ({eb[dom]['percent']:.1f}%), **{weak}** в дефиците ({eb[weak]['percent']:.1f}%). "
-    if dom in ji and weak in yong:
+    if dom in ji and weak in yong and st["label"] == "СИЛЬНЫЙ":
         cap += (f"Соль: избыток — это **{dom}** (忌神, во вред), а нехватка — **{weak}** (用神, нужна) — "
                 "перекос раскармливает и без того сильного Хозяина Дня. ")
     cap += (f"Зелёным — что усилить (用神: {', '.join(yong)}), красным — что убавить (忌神: {', '.join(ji)}). "
@@ -1754,9 +1870,8 @@ def demo_md(d):
     o.append("## Кто кого кормит и держит: колесо стихий (五行 生克)")
     o.append(_block(wuxing_cycle_svg(d)))
     o.append("*Как читать:* сплошные стрелки — «кормит» (生), пунктир — «держит/контролирует» (克); размер "
-             "кружка = вес стихии. Видно живьём: большая Земля (忌神, красная обводка) кормит твой Металл "
-             "(ХД, чёрная) — оттого он и силён; тонкие Вода и Дерево (用神, зелёные) — то, что стоит подпитывать. "
-             "[факт] — связи и веса; [интерпретация] — вывод.\n")
+             f"кружка = вес стихии. Чёрная обводка отмечает стихию Хозяина Дня — **{dm}**. "
+             "[факт] — связи и веса из калькулятора.\n")
 
     o.append("## Что карту согревает: климат (调候)")
     o.append(_block(tiaohou_svg(d)))
@@ -1773,8 +1888,8 @@ def demo_md(d):
 
     o.append("## Насколько ты «наполнен»: сила Хозяина Дня")
     o.append(_block(strength_gauge_svg(d)))
-    o.append(f"*Как читать:* стрелка — твой балл ({st['score']}). **{st['label']}** значит не «лучше», а «много себя»: "
-             f"карту разряжают через {', '.join(yong)}, а не подпитывают. [факт] — балл; [интерпретация] — что делать.\n")
+    o.append(f"*Как читать:* стрелка — твой балл ({st['score']}). Оценка силы — **{st['label']}**. "
+             f"Полезные стихии по школе силы: {', '.join(yong)}. [факт] — результат калькулятора.\n")
 
     o.append("## Какие роли в тебе сильнее: Десять Богов (十神)")
     o.append(_block(ten_gods_svg(d)))
@@ -1793,9 +1908,10 @@ def demo_md(d):
     o.append("*Как читать:* каждая клетка — 10 лет; верхняя полоска = стихия столпа. " + tail
              + "[факт] — столпы и возраст; [интерпретация] — что это значит.\n")
 
+    cyx = d["current_year"]
+    cy, cyse = cyx["year"], cyx["stem"]["element"]
     o.append(f"## А конкретно {cy} (流年)")
     o.append(_block(annual_year_svg(d)))
-    cyx = d["current_year"]; cyse = cyx["stem"]["element"]
     o.append(f"*Как читать:* {cyx['year']} — столп **{cyx['pillar']}**, роль **{cyx['ten_god_ru']}**. "
              + ("Год **бьёт (冲)** по одной из ветвей карты — проверка на прочность. " if cyx.get("clashes_natal")
                 else "Удара (冲) года по ветвям карты нет. ")
@@ -2065,8 +2181,14 @@ def _test():
 
 if __name__ == "__main__":
     _USAGE = ("infographics.py КАРТА.json [--product СИСТЕМА [--append-to ФАЙЛ.md]] | "
-              "[--demo-md|--demo-hd|--demo-jy|--demo-mx|--demo-tb|--demo-gk|--demo-syn] | --test\n"
+              "[--demo-md|--demo-hd|--demo-jy|--demo-mx|--demo-tb|--demo-gk|--demo-syn] | "
+              "--profile JSON_ДИР ЧТЕНИЯ_ДИР | --test\n"
               "  СИСТЕМА ∈ " + ", ".join(sorted(PRODUCT_CHARTS)))
+    if sys.argv[1:2] == ["--profile"]:
+        if len(sys.argv) != 4 or any(not p or p.startswith("--") for p in sys.argv[2:]):
+            sys.stderr.write(_USAGE + "\n")
+            sys.exit(2)
+        sys.exit(append_profile(*sys.argv[2:]))
     if "--test" in sys.argv:
         _test(); sys.exit(0)
     if len(sys.argv) < 2 or sys.argv[1].startswith("--"):
@@ -2089,35 +2211,18 @@ if __name__ == "__main__":
                  "--demo-tb": "tibetan", "--demo-gk": "gene_keys", "--demo-syn": "synthesis"}
         system = next((name for flag, name in modes.items() if flag in sys.argv), "bazi")
     try:
-        with open(path, encoding="utf-8") as file:
-            d = json.load(file)
-        if system != "synthesis":  # у синтеза нет входной карты
-            check_header(d, system)
+        d = _read_card(path, system)
     except (OSError, ValueError) as exc:
         sys.stderr.write(f"ОШИБКА: {exc}\n")
         sys.exit(2)
     if "--product" in sys.argv:
         section = product_section(system, d)
         if "--append-to" in sys.argv:
-            # идемпотентный аппенд В КОДЕ: повторный прогон (ретрай Шага 4.5) не дублирует блок
             aidx = sys.argv.index("--append-to") + 1
             if aidx >= len(sys.argv):
                 sys.stderr.write(_USAGE + "\nОШИБКА: --append-to без файла\n")
                 sys.exit(2)
-            target = sys.argv[aidx]
-            try:
-                with open(target, encoding="utf-8") as file:
-                    existing = file.read()
-            except OSError as e:
-                sys.stderr.write(f"ОШИБКА --append-to: {e}\n")
-                sys.exit(2)
-            if "## Графики к чтению" in existing:
-                sys.stderr.write(f"{target}: блок «## Графики к чтению» уже есть — не дублирую\n")
-                sys.exit(0)
-            if section.strip():
-                with open(target, "a", encoding="utf-8") as fh:
-                    fh.write(section + "\n")
-            sys.exit(0)
+            sys.exit(_append_sections([(sys.argv[aidx], section)]))
         sys.stdout.write(section + "\n")
     elif "--demo-hd" in sys.argv:
         sys.stdout.write(hd_demo_md(d) + "\n")
